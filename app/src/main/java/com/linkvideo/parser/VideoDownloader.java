@@ -11,6 +11,7 @@ import android.os.ParcelFileDescriptor;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
@@ -40,6 +41,11 @@ public final class VideoDownloader {
     private VideoDownloader() { }
 
     public static DownloadedFile download(Context context, VideoResult result, Progress progress) throws Exception {
+        return MediaTransfer.download(result, video -> saveVideo(context, video, progress),
+                new VideoParser(), message -> update(progress, message, 0, 0));
+    }
+
+    private static DownloadedFile saveVideo(Context context, VideoResult result, Progress progress) throws Exception {
         DownloadPlan plan = DownloadPlan.create(result);
         ContentResolver resolver = context.getContentResolver();
         PublicDownloadStore.CreatedFile created = PublicDownloadStore.create(context,
@@ -66,6 +72,9 @@ public final class VideoDownloader {
                     download(plan.video, target, progress, "正在下载 MP4，请保持应用在前台…");
                 }
             }
+            HttpFetcher.checkInterrupted();
+            verifyVideo(context, output, plan.requiresMux());
+            HttpFetcher.checkInterrupted();
             PublicDownloadStore.finish(resolver, output);
             String displayName = PublicDownloadStore.queryDisplayName(
                     resolver, output, created.requestedName);
@@ -195,28 +204,12 @@ public final class VideoDownloader {
                     current = checkedUrl(new URL(current, location).toString());
                     continue;
                 }
-                if (status < 200 || status >= 300) {
-                    throw new Exception("媒体下载失败（HTTP " + status + "），请重新解析后再试");
-                }
-                long total = connection.getContentLengthLong();
-                long downloaded = 0;
-                long lastUpdateTime = 0;
+                long total = MediaTransfer.length(status, connection.getContentLengthLong(),
+                        connection.getHeaderField("Content-Range"));
                 update(progress, message, 0, total);
                 try (InputStream input = connection.getInputStream()) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int count;
-                    while ((count = input.read(buffer)) != -1) {
-                        if (Thread.currentThread().isInterrupted()) throw new Exception("下载已取消");
-                        output.write(buffer, 0, count);
-                        downloaded += count;
-                        long now = System.currentTimeMillis();
-                        if (now - lastUpdateTime >= 200) {
-                            update(progress, message, downloaded, total);
-                            lastUpdateTime = now;
-                        }
-                    }
+                    MediaTransfer.copy(input, output, total, bytes -> update(progress, message, bytes, total));
                 }
-                update(progress, message, downloaded, total > 0 ? total : downloaded);
                 return;
             } finally {
                 connection.disconnect();
@@ -235,6 +228,20 @@ public final class VideoDownloader {
             throw new Exception("媒体地址不是安全的 HTTPS 地址");
         }
         return uri.toURL();
+    }
+
+    private static void verifyVideo(Context context, Uri output, boolean expectAudio) throws IOException {
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(context, output, null);
+            int video = findTrack(extractor, "video/");
+            if (video < 0) throw new IOException("下载文件缺少视频轨道");
+            extractor.selectTrack(video);
+            if (extractor.getSampleTime() < 0) throw new IOException("下载文件没有视频帧");
+            if (expectAudio && findTrack(extractor, "audio/") < 0) throw new IOException("封装结果缺少音频");
+        } finally {
+            extractor.release();
+        }
     }
 
     private static void muxToMp4(ContentResolver resolver, Uri output, File video, File audio) throws Exception {

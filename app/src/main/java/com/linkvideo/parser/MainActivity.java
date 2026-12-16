@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     private Button coverDownloadButton;
     private ProgressBar progress;
     private View parseProgressPanel;
-    private TextView parsePercent;
+    private ParseProgressView parseProgress;
     private ProgressBar downloadProgress;
     private TextView status;
     private Button errorDetailsButton;
@@ -121,9 +121,9 @@ public final class MainActivity extends Activity {
         coverDownloadButton = findViewById(R.id.cover_download_button);
         progress = findViewById(R.id.progress);
         parseProgressPanel = findViewById(R.id.parse_progress_panel);
-        parsePercent = findViewById(R.id.parse_percent);
         downloadProgress = findViewById(R.id.download_progress);
         status = findViewById(R.id.status);
+        parseProgress = new ParseProgressView(progress, findViewById(R.id.parse_percent), status);
         errorDetailsButton = findViewById(R.id.parse_error_details);
         downloadDetail = findViewById(R.id.download_detail);
         resultCard = findViewById(R.id.result_card);
@@ -213,7 +213,13 @@ public final class MainActivity extends Activity {
             }
         });
         pasteButton.setOnClickListener(view -> pasteFromClipboard());
-        parseButton.setOnClickListener(view -> requestParse());
+        parseButton.setOnClickListener(view -> {
+            if (resultState.isParsing()) {
+                cancelParseRequest();
+                finishLoading();
+                status.setText(R.string.parse_cancelled);
+            } else requestParse();
+        });
         reparseButton.setOnClickListener(view -> requestParse());
         clearButton.setOnClickListener(view -> clearLink());
         findViewById(R.id.settings_button).setOnClickListener(view ->
@@ -329,17 +335,18 @@ public final class MainActivity extends Activity {
 
     private void beginParse(String text, long token) {
         if (!isCurrent(token)) return;
-        progress.setProgress(0);
-        parsePercent.setText(getString(R.string.parse_percent_value, 0));
+        parseProgress.show(0);
         parseProgressPanel.setVisibility(View.VISIBLE);
         setParsingButtonsEnabled(false);
-        status.setText(R.string.loading);
+        downloadButton.setEnabled(false);
+        coverDownloadButton.setEnabled(false);
+        parseButton.setText(R.string.parse_cancel);
+        parseButton.setEnabled(true);
         parseTask = executor.submit(() -> {
             try {
                 ParsedResult result = new VideoParser(new AndroidHttpClient(this)).parse(text, percent -> handler.post(() -> {
                     if (!isCurrent(token)) return;
-                    progress.setProgress(percent);
-                    parsePercent.setText(getString(R.string.parse_percent_value, percent));
+                    parseProgress.show(percent);
                 }));
                 handler.post(() -> {
                     if (!isCurrent(token)) return;
@@ -381,8 +388,12 @@ public final class MainActivity extends Activity {
     }
 
     private void finishLoading() {
+        parseTask = null;
+        parseProgress.stop();
+        parseButton.setText(R.string.parse);
         parseProgressPanel.setVisibility(View.GONE);
         setParsingButtonsEnabled(true);
+        if (resultState.current() != null) enableDownloads();
     }
 
     private void setParsingButtonsEnabled(boolean enabled) {
@@ -433,15 +444,7 @@ public final class MainActivity extends Activity {
         textView(R.id.duration).setText(getString(R.string.duration_value, formatDuration(result.durationSeconds)));
         downloadProgress.setVisibility(View.GONE);
         downloadDetail.setVisibility(View.GONE);
-        try {
-            DownloadPlan.create(result);
-            downloadButton.setText(R.string.download_later);
-            downloadButton.setEnabled(true);
-        } catch (Exception ignored) {
-            downloadButton.setText(R.string.download_unavailable);
-            downloadButton.setEnabled(false);
-        }
-        coverDownloadButton.setEnabled(!TextUtils.isEmpty(result.coverUrl));
+        enableDownloads();
         resultCard.setVisibility(View.VISIBLE);
         updatePreviewAspect(16, 9);
         renderPreviewControls();
@@ -532,6 +535,10 @@ public final class MainActivity extends Activity {
         input.setEnabled(true);
         parseProgressPanel.setVisibility(View.GONE);
         setInputActionsEnabled(true);
+        enableDownloads();
+    }
+
+    private void enableDownloads() {
         try {
             DownloadPlan.create(resultState.current());
             downloadButton.setText(R.string.download_later);
@@ -830,6 +837,7 @@ public final class MainActivity extends Activity {
         if (errorDetailsDialog != null) errorDetailsDialog.dismiss();
         if (announcement != null) announcement.dismiss();
         destroyed = true;
+        parseProgress.stop();
         cancelWork();
         if (downloadTask != null) downloadTask.cancel(true);
         resetPreview();

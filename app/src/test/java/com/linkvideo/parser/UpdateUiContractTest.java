@@ -73,8 +73,8 @@ public class UpdateUiContractTest {
     }
 
     @Test public void releaseScriptsDoNotRejectLegitimateCancellationTokenSource() throws Exception {
-        String packageScript = readFromTaskRoot("work/package-linkvideo-v0.25.ps1");
-        String verifyScript = readFromTaskRoot("work/verify-linkvideo-v0.25-archive.ps1");
+        String packageScript = readFromTaskRoot("work/package-linkvideo-v0.29.ps1");
+        String verifyScript = readFromTaskRoot("work/verify-linkvideo-v0.29-archive.ps1");
         String broadRule = "(keystore|local\\.properties|token|password)";
         assertFalse(packageScript.contains(broadRule));
         assertFalse(verifyScript.contains(broadRule));
@@ -91,8 +91,7 @@ public class UpdateUiContractTest {
 
     private static String readFromTaskRoot(String relative) throws Exception {
         Path current = Paths.get(System.getProperty("user.dir"));
-        Path root = Files.isDirectory(current.resolve("outputs/LinkVideo"))
-                ? current : current.getParent().getParent();
+        Path root = current.getParent();
         return new String(Files.readAllBytes(root.resolve(relative)), StandardCharsets.UTF_8);
     }
 

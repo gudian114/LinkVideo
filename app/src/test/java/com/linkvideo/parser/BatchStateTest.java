@@ -10,6 +10,48 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class BatchStateTest {
+    @Test public void editedOrClearedLinkCannotDownloadLastVideo() {
+        BatchState batch = new BatchState();
+        BatchState.Entry entry = batch.entry(0);
+        entry.input = "https://v.douyin.com/one/";
+        entry.acceptVideo(video());
+        entry.editedCaption = "保留";
+        entry.input = "https://v.douyin.com/two/";
+        assertTrue(batch.downloadTargets().isEmpty());
+        batch.beginSelection(true);
+        batch.toggleSelectAll();
+        assertTrue(batch.downloadTargets().isEmpty());
+        assertEquals("保留", entry.caption());
+        assertNotNull(entry.result);
+        batch.cancelSelection();
+        entry.input = "";
+        assertTrue(batch.downloadTargets().isEmpty());
+    }
+
+    @Test public void failedReparseBlocksBothQueuesUntilSuccessfulReparse() {
+        BatchState batch = new BatchState();
+        batch.entry(0).input = "https://v.douyin.com/one/";
+        batch.entry(0).acceptVideo(video());
+        batch.next(0);
+        batch.entry(1).input = "https://v.douyin.com/two/";
+        batch.entry(1).acceptVideo(video());
+        batch.entry(0).parseFailed = true;
+        assertEquals(Collections.singletonList(1), batch.downloadTargets());
+        batch.beginSelection(true);
+        batch.toggleSelectAll();
+        assertEquals(Collections.singletonList(1), batch.downloadTargets());
+        batch.cancelSelection();
+        batch.entry(0).acceptVideo(video());
+        assertEquals(Arrays.asList(0, 1), batch.downloadTargets());
+    }
+
+    @Test public void legacyResultWithoutInputBindingMustBeReparsed() {
+        BatchState batch = new BatchState();
+        batch.entry(0).input = "https://v.douyin.com/two/";
+        batch.entry(0).result = video();
+        assertTrue(batch.downloadTargets().isEmpty());
+    }
+
     @Test public void beginsWithOneEmptyInput() {
         BatchState state = new BatchState();
         assertEquals(1, state.size());

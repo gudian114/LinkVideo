@@ -39,6 +39,10 @@ public class BatchDraftStoreTest {
         assertEquals("Download/视频.mp4", restored.entry(0).downloadPath);
         assertEquals("Download/封面.jpg", restored.entry(0).coverDownloadPath);
         assertEquals("尚未解析的链接", restored.entry(1).input);
+        assertEquals(Collections.singletonList(0), restored.downloadTargets());
+        restored.entry(0).input = "https://v.douyin.com/b/";
+        BatchDraftStore.save(file, restored);
+        assertTrue(BatchDraftStore.load(file).downloadTargets().isEmpty());
     }
 
     @Test public void clearOnReturnDoesNotResurrectPreviousResults() throws Exception {

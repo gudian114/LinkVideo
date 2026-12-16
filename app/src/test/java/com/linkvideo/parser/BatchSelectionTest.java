@@ -65,8 +65,8 @@ public class BatchSelectionTest {
 
     @Test public void videoSelectionIgnoresFailedOrUnparsedEntries() {
         BatchState batch = entries(4);
-        batch.entry(0).result = video();
-        batch.entry(2).result = video();
+        batch.entry(0).acceptVideo(video());
+        batch.entry(2).acceptVideo(video());
         batch.beginSelection(true);
         batch.setSelected(1, true);
         assertTrue(batch.selectedTargets().isEmpty());
@@ -78,7 +78,7 @@ public class BatchSelectionTest {
 
     @Test public void choosingVideoOneAndThreeDownloadsOnlyThoseAndEmptyNeverMeansAll() {
         BatchState batch = entries(3);
-        for (int i = 0; i < 3; i++) batch.entry(i).result = video();
+        for (int i = 0; i < 3; i++) batch.entry(i).acceptVideo(video());
         assertEquals(Arrays.asList(0, 1, 2), batch.downloadTargets());
         batch.beginSelection(true);
         assertTrue(batch.downloadTargets().isEmpty());
@@ -116,7 +116,7 @@ public class BatchSelectionTest {
 
     @Test public void inputSelectionCannotAccidentallyDownloadVideos() {
         BatchState batch = entries(2);
-        batch.entry(0).result = video();
+        batch.entry(0).acceptVideo(video());
         batch.beginSelection(false);
         batch.setSelected(0, true);
         assertTrue(batch.downloadTargets().isEmpty());
@@ -134,7 +134,7 @@ public class BatchSelectionTest {
 
     @Test public void rotatingRestoresTheSameSelectedVideos() throws Exception {
         BatchState batch = entries(3);
-        for (int i = 0; i < 3; i++) batch.entry(i).result = video();
+        for (int i = 0; i < 3; i++) batch.entry(i).acceptVideo(video());
         batch.beginSelection(true);
         batch.setSelected(0, true);
         batch.setSelected(2, true);

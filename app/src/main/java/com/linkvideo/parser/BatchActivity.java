@@ -63,6 +63,9 @@ public final class BatchActivity extends Activity {
     private Future<?> task;
     private ArrayList<Integer> pendingDownloads;
     private boolean busy;
+    private boolean parsing;
+    private volatile long parseGeneration;
+    private Row activeRow;
     private boolean stopped;
     private volatile boolean destroyed;
     private AlertDialog videoOnlyDialog;
@@ -81,6 +84,7 @@ public final class BatchActivity extends Activity {
         final View progressPanel;
         final ProgressBar progress;
         final TextView percent;
+        final ParseProgressView parseProgress;
         final TextView result;
         final TextView path;
         final Button errorDetails;
@@ -99,6 +103,7 @@ public final class BatchActivity extends Activity {
             progressPanel = card.findViewById(R.id.batch_entry_progress_panel);
             progress = card.findViewById(R.id.batch_entry_progress);
             percent = card.findViewById(R.id.batch_entry_percent);
+            parseProgress = new ParseProgressView(progress, percent, status);
             result = card.findViewById(R.id.batch_entry_result);
             path = card.findViewById(R.id.batch_entry_path);
             errorDetails = card.findViewById(R.id.batch_error_details);
@@ -152,7 +157,10 @@ public final class BatchActivity extends Activity {
         findViewById(R.id.batch_back).setOnClickListener(ignored -> finish());
         findViewById(R.id.batch_settings).setOnClickListener(ignored ->
                 startActivity(new Intent(this, SettingsActivity.class)));
-        parseAll.setOnClickListener(ignored -> parse(batch.parseTargets()));
+        parseAll.setOnClickListener(ignored -> {
+            if (parsing) cancelParsing();
+            else parse(batch.parseTargets());
+        });
         downloadAll.setOnClickListener(ignored -> startDownloads());
         clearAll.setOnClickListener(ignored -> {
             if (controlsLocked() || batch.isSelecting()) return;
@@ -193,7 +201,14 @@ public final class BatchActivity extends Activity {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
 
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
-                if (isCurrentRow(row)) batch.entry(row.index).input = text.toString();
+                if (!isCurrentRow(row)) return;
+                BatchState.Entry entry = batch.entry(row.index);
+                boolean current = entry.currentVideo();
+                entry.input = text.toString();
+                if (current != entry.currentVideo()) {
+                    bindResult(row);
+                    renderControls();
+                }
             }
 
             @Override public void afterTextChanged(Editable text) { }
@@ -342,15 +357,15 @@ public final class BatchActivity extends Activity {
         selectAll.setText(batch.allSelected() ? R.string.batch_deselect_all : R.string.batch_select_all);
         selectAll.setEnabled(!locked && (!videos || !batch.videoTargets().isEmpty()));
         cancelSelection.setEnabled(!locked);
-        parseAll.setEnabled(!locked && !selecting);
+        parseAll.setEnabled(parsing || (!locked && !selecting));
+        parseAll.setText(parsing ? R.string.batch_cancel_parse : R.string.batch_parse_all);
         clearAll.setEnabled(!locked && !selecting);
         downloadAll.setEnabled(!locked && (!selecting || videos));
         for (Row row : rows) {
             renderVideo(row);
             boolean eligible = batch.canSelect(row.index);
             TextView label = row.card.findViewById(R.id.batch_entry_label);
-            label.setText(getString(batch.entry(row.index).result instanceof VideoResult
-                    && !batch.entry(row.index).parseFailed ? R.string.batch_select_video : R.string.batch_entry_label, row.index + 1));
+            label.setText(getString(batch.entry(row.index).currentVideo() ? R.string.batch_select_video : R.string.batch_entry_label, row.index + 1));
             label.setVisibility(selecting && !videos ? View.GONE : View.VISIBLE);
             row.inputSelection.setText(getString(R.string.batch_entry_label, row.index + 1));
             row.videoSelection.setText(getString(R.string.batch_select_video, row.index + 1));
@@ -372,7 +387,7 @@ public final class BatchActivity extends Activity {
 
     private void renderVideo(Row row) {
         BatchState.Entry entry = batch.entry(row.index);
-        boolean show = SettingsActivity.shouldPreviewBatch(this) && entry.result instanceof VideoResult && !entry.parseFailed;
+        boolean show = SettingsActivity.shouldPreviewBatch(this) && entry.currentVideo();
         if (!show || (row.preview != null && row.preview.result != entry.result)) disposePreview(row);
         if (show && row.preview == null) {
             View content = LayoutInflater.from(this).inflate(R.layout.view_video_result, row.videoSlot, false);
@@ -483,35 +498,38 @@ public final class BatchActivity extends Activity {
 
     private void parseConfirmed(List<Integer> nonEmpty) {
         if (controlsLocked() || batch.isSelecting() || destroyed || isFinishing()) return;
+        final long generation = ++parseGeneration;
+        final List<Row> snapshot = new ArrayList<>(rows);
+        final List<String> inputs = new ArrayList<>();
+        for (Row row : snapshot) inputs.add(batch.entry(row.index).input);
+        parsing = true;
         setBusy(true);
         task = executor.submit(() -> {
             int[] counts = {0, 0};
             int[] position = {0};
             BatchRunner.run(nonEmpty, index -> {
-                Row row = rows.get(index);
+                if (generation != parseGeneration) throw new InterruptedException();
+                Row row = snapshot.get(index);
                 int current = ++position[0];
-                post(() -> {
+                postParse(generation, () -> {
                     status.setText(getString(R.string.batch_parsing_item, current, nonEmpty.size()));
-                    row.status.setText(R.string.loading);
+                    activeRow = row;
+                    row.parseProgress.show(0);
                     row.errorDetails.setVisibility(View.GONE);
                     row.status.setTextColor(getColor(R.color.text_secondary));
                     row.status.setVisibility(View.VISIBLE);
-                    row.progress.setIndeterminate(false);
-                    row.progress.setProgress(0);
-                    row.percent.setText(getString(R.string.parse_percent_value, 0));
                     row.progressPanel.setVisibility(View.VISIBLE);
                 });
-                ParsedResult result = new VideoParser(new AndroidHttpClient(this)).parse(batch.entry(index).input, percent -> post(() -> {
-                    row.progress.setProgress(percent);
-                    row.percent.setText(getString(R.string.parse_percent_value, percent));
-                }));
+                ParsedResult result = new VideoParser(new AndroidHttpClient(this)).parse(inputs.get(index),
+                        percent -> postParse(generation, () -> row.parseProgress.show(percent)));
                 if (result instanceof ImagePostResult) {
                     counts[1]++;
-                    post(() -> showImageNotSupported(row));
+                    postParse(generation, () -> showImageNotSupported(row));
                     return;
                 }
                 counts[0]++;
-                post(() -> {
+                postParse(generation, () -> {
+                    endRow(row);
                     batch.entry(index).acceptVideo((VideoResult) result);
                     row.progressPanel.setVisibility(View.GONE);
                     row.status.setText(R.string.result_ready);
@@ -522,18 +540,46 @@ public final class BatchActivity extends Activity {
                 });
             }, (index, error) -> {
                 counts[1]++;
-                post(() -> showFailure(rows.get(index), error, R.string.parse_failed));
+                postParse(generation, () -> showFailure(rows.get(index), error, R.string.parse_failed));
             });
-            finishOperation(counts[0], counts[1]);
+            postParse(generation, () -> finishOperation(counts[0], counts[1]));
         });
+    }
+
+    private void postParse(long generation, Runnable update) {
+        post(() -> { if (generation == parseGeneration) update.run(); });
+    }
+
+    private void endRow(Row row) {
+        row.parseProgress.stop();
+        activeRow = null;
+    }
+
+    private void cancelParsing() {
+        parseGeneration++;
+        task.cancel(true);
+        if (activeRow != null) {
+            Row row = activeRow;
+            endRow(row);
+            batch.entry(row.index).parseFailed = true;
+            bindResult(row);
+            row.progressPanel.setVisibility(View.GONE);
+            row.status.setText(R.string.parse_cancelled);
+        }
+        task = null;
+        parsing = false;
+        setBusy(false);
+        status.setText(R.string.parse_cancelled);
     }
 
     private void bindResult(Row row) {
         BatchState.Entry entry = batch.entry(row.index);
         if (entry.result instanceof VideoResult) {
             VideoResult video = (VideoResult) entry.result;
-            row.result.setText(getString(R.string.batch_video_result, video.platform, video.title));
-            row.result.setTextColor(getColor(R.color.text_primary));
+            String label = getString(R.string.batch_video_result, video.platform, video.title);
+            boolean current = entry.currentVideo();
+            row.result.setText(current ? label : getString(R.string.batch_old_result, label));
+            row.result.setTextColor(getColor(current ? R.color.text_primary : R.color.error));
             row.result.setContentDescription(null);
             row.result.setOnClickListener(null);
             row.result.setClickable(false);
@@ -551,7 +597,8 @@ public final class BatchActivity extends Activity {
         if (controlsLocked()) return;
         ArrayList<Integer> targets = new ArrayList<>(batch.downloadTargets());
         if (targets.isEmpty()) {
-            toast(batch.selectingVideos() ? R.string.batch_choose_video : R.string.batch_no_videos);
+            toast(batch.selectingVideos() && batch.selectedTargets().isEmpty()
+                    ? R.string.batch_choose_video : R.string.batch_no_videos);
             return;
         }
         requestDownload(targets, false);
@@ -575,6 +622,12 @@ public final class BatchActivity extends Activity {
     }
 
     private void download(List<Integer> targets, boolean cover) {
+        targets.removeIf(index -> !batch.entry(index).currentVideo());
+        if (targets.isEmpty()) {
+            renderControls();
+            toast(R.string.batch_no_videos);
+            return;
+        }
         setBusy(true);
         task = executor.submit(() -> {
             int[] counts = {0, 0};
@@ -615,12 +668,14 @@ public final class BatchActivity extends Activity {
                 counts[1]++;
                 post(() -> showFailure(rows.get(index), error, R.string.download_failed));
             });
-            finishOperation(counts[0], counts[1]);
+            post(() -> finishOperation(counts[0], counts[1]));
         });
     }
 
     private void showImageNotSupported(Row row) {
+        endRow(row);
         batch.entry(row.index).parseFailed = true;
+        bindResult(row);
         saveDraftIfStopped();
         renderControls();
         row.progressPanel.setVisibility(View.GONE);
@@ -635,7 +690,9 @@ public final class BatchActivity extends Activity {
 
     private void showFailure(Row row, Exception error, int fallback) {
         if (fallback == R.string.parse_failed) {
+            endRow(row);
             batch.entry(row.index).parseFailed = true;
+            bindResult(row);
             saveDraftIfStopped();
             renderControls();
         }
@@ -655,11 +712,10 @@ public final class BatchActivity extends Activity {
     }
 
     private void finishOperation(int succeeded, int failed) {
-        post(() -> {
-            task = null;
-            setBusy(false);
-            status.setText(getString(R.string.batch_operation_complete, succeeded, failed));
-        });
+        task = null;
+        parsing = false;
+        setBusy(false);
+        status.setText(getString(R.string.batch_operation_complete, succeeded, failed));
     }
 
     private void setBusy(boolean value) {
@@ -746,6 +802,8 @@ public final class BatchActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        parseGeneration++;
+        if (activeRow != null) endRow(activeRow);
         if (task != null) task.cancel(true);
         executor.shutdownNow();
         for (Row row : rows) disposePreview(row);

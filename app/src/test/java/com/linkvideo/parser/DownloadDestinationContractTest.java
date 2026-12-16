@@ -36,24 +36,24 @@ public class DownloadDestinationContractTest {
         assertTrue(statusView.contains("android:gravity=\"center\""));
     }
 
-    @Test public void v029KeepsOtaEntryAndComponents() throws Exception {
+    @Test public void v030KeepsOtaEntryAndComponents() throws Exception {
         String build = read("app/build.gradle");
         String manifest = read("app/src/main/AndroidManifest.xml");
         String settings = read("app/src/main/res/layout/activity_settings.xml");
-        assertTrue(build.contains("versionCode 29"));
-        assertTrue(build.contains("versionName '0.29.0'"));
+        assertTrue(build.contains("versionCode 30"));
+        assertTrue(build.contains("versionName '0.30.0'"));
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
         assertTrue(manifest.contains(".UpdateActivity"));
         assertTrue(manifest.contains(".UpdateInstallReceiver"));
         assertTrue(settings.contains("@+id/check_update"));
     }
 
-    @Test public void v026ReleaseManifestMatchesBuiltApk() throws Exception {
-        Path root = projectRoot();
+    @Test public void v029ReleaseManifestMatchesBuiltApk() throws Exception {
+        Path root = projectRoot().getParent().resolve("v0.29");
         UpdateManifest manifest = UpdateManifestParser.parse(new String(Files.readAllBytes(
-                root.resolve("v0.26/latest.json")), StandardCharsets.UTF_8));
-        Path apk = root.resolve("v0.26/LinkVideo-v0.26.apk");
-        assertTrue(manifest.versionCode() == 26);
+                root.resolve("latest.json")), StandardCharsets.UTF_8));
+        Path apk = root.resolve("LinkVideo-v0.29.apk");
+        assertTrue(manifest.versionCode() == 29);
         assertTrue(manifest.sizeBytes() == Files.size(apk));
         assertTrue(Sha256Verifier.matches(apk.toFile(), manifest.sha256()));
     }

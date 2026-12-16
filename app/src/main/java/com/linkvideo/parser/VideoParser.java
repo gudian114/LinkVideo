@@ -18,6 +18,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public final class VideoParser {
+    public static final int WAITING_FOR_WEB = -1;
+
     public interface ProgressListener {
         void onProgress(int percent);
     }
@@ -215,7 +217,7 @@ public final class VideoParser {
         }
         if (item == null && http.supportsBrowser()) {
             timing.check("网页回退");
-            progress.onProgress(88);
+            progress.onProgress(WAITING_FOR_WEB);
             String pageUrl = "https://www.douyin.com/" + (shareUrl.contains("/slides/") ? "note/" : "video/") + videoId;
             try {
                 HttpFetcher.Response browser = http.browserGet(pageUrl,

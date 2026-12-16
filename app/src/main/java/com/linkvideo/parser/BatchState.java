@@ -14,6 +14,7 @@ final class BatchState implements Serializable {
     static final class Entry implements Serializable {
         private static final long serialVersionUID = 1L;
         String input = "";
+        private String parsedInput;
         ParsedResult result;
         String downloadPath = "";
         boolean selected;
@@ -23,13 +24,20 @@ final class BatchState implements Serializable {
 
         String caption() { return editedCaption != null ? editedCaption : result == null ? "" : result.title(); }
 
+        boolean currentVideo() {
+            // Older drafts have no parsedInput. Keep their captions but require a fresh parse.
+            return result instanceof VideoResult && !parseFailed && input.equals(parsedInput);
+        }
+
         void acceptVideo(VideoResult video) {
             clearResult();
             result = video;
+            parsedInput = input;
         }
 
         void clearResult() {
             result = null;
+            parsedInput = null;
             downloadPath = "";
             coverDownloadPath = "";
             editedCaption = null;
@@ -64,7 +72,7 @@ final class BatchState implements Serializable {
         if (emptyInput(entries.get(index).input)) return EMPTY_INPUT;
         for (int candidate = index + 1; candidate < entries.size(); candidate++) {
             Entry entry = entries.get(candidate);
-            if (!skipPreviews || !(entry.result instanceof VideoResult) || entry.parseFailed) return candidate;
+            if (!skipPreviews || !entry.currentVideo()) return candidate;
         }
         if (entries.size() == LIMIT) return -1;
         entries.add(new Entry());
@@ -151,8 +159,12 @@ final class BatchState implements Serializable {
     }
 
     List<Integer> downloadTargets() {
-        if (!selecting) return videoTargets();
-        return selectVideos ? selectedTargets() : new ArrayList<>();
+        List<Integer> targets = new ArrayList<>();
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.currentVideo() && (!selecting || (selectVideos && entry.selected))) targets.add(i);
+        }
+        return targets;
     }
 
     List<Integer> deleteSelected(boolean removeVideoInputs) {

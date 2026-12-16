@@ -16,6 +16,15 @@
     <string name="clear_link">清空链接</string>
     <string name="ready">粘贴或输入分享文案后点击解析</string>
     <string name="loading">正在读取公开作品信息…</string>
+    <string name="parse_identifying">正在识别链接…</string>
+    <string name="parse_fetching">正在获取作品页面…</string>
+    <string name="parse_media">正在整理媒体信息…</string>
+    <string name="parse_waiting_web">正在等待抖音网页返回作品…</string>
+    <string name="parse_elapsed">%1$d 秒</string>
+    <string name="parse_cancel">取消解析</string>
+    <string name="parse_cancelled">已取消解析</string>
+    <string name="batch_cancel_parse">取消剩余解析</string>
+    <string name="douyin_verifying">请在下方完成验证 · %1$d 秒</string>
     <string name="parse_percent_value">%1$d%%</string>
     <string name="settings">设置</string>
     <string name="batch_parse">批量解析</string>
@@ -65,7 +74,8 @@
     <string name="batch_similar_links_group">%1$s相似</string>
     <string name="batch_yes">是</string>
     <string name="batch_no">否</string>
-    <string name="batch_no_videos">请先解析视频链接</string>
+    <string name="batch_no_videos">没有可下载的当前结果，请重新解析链接</string>
+    <string name="batch_old_result">旧结果，不会下载，请重新解析\n%1$s</string>
     <string name="batch_parsing_item">正在解析 %1$d/%2$d</string>
     <string name="batch_downloading_item">正在下载 %1$d/%2$d</string>
     <string name="batch_operation_complete">处理完成：成功 %1$d 项，失败 %2$d 项</string>

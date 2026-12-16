@@ -9,6 +9,22 @@ public class DouyinBrowserFallbackTest {
     private static final String ID = "7685159514829025465";
     private static final String PAGE = "https://www.douyin.com/video/" + ID;
 
+    @Test public void browserWaitIsIndeterminateAndCanBeCancelledBeforeOpening() {
+        Fake client = new Fake();
+        assertThrows(CancellationException.class, () -> new VideoParser(client).parse(PAGE, percent -> {
+            if (percent < 0) throw new CancellationException();
+        }));
+        assertEquals(0, client.browserCalls);
+    }
+
+    @Test public void browserWaitEndsBeforeSuccessfulCompletion() throws Exception {
+        java.util.List<Integer> progress = new java.util.ArrayList<>();
+        new VideoParser(new Fake()).parse(PAGE, progress::add);
+        assertTrue(progress.contains(-1));
+        assertEquals(Integer.valueOf(100), progress.get(progress.size() - 1));
+        assertTrue(progress.indexOf(-1) < progress.indexOf(90));
+    }
+
     @Test public void allNativeDetails403CanRecoverThroughOfficialBrowserPage() throws Exception {
         Fake client = new Fake();
         VideoResult result = (VideoResult) new VideoParser(client).parse(PAGE);

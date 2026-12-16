@@ -305,7 +305,8 @@ final class AndroidHttpClient implements HttpClient {
                 try { showPage(); }
                 catch (RuntimeException failure) { finish(null, failure); return; }
             }
-            if (statusText != null) statusText.setText(activity.getString(R.string.douyin_browser_waiting, elapsed / 1000));
+            if (statusText != null) statusText.setText(activity.getString(
+                    verificationUi ? R.string.douyin_verifying : R.string.douyin_browser_waiting, elapsed / 1000));
             // Schedule independently of onPageFinished: a slow subresource must not prevent reading.
             main.postDelayed(poll, 750);
             // A delayed JS callback must not end the session before we can show a verification page.
