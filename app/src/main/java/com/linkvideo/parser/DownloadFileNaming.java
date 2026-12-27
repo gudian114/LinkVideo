@@ -10,7 +10,8 @@ final class DownloadFileNaming {
 
     private DownloadFileNaming() { }
 
-    static String nextAvailableName(String extension, Collection<String> existingNames) {
+    static String nextAvailableName(String base, String extension, Collection<String> existingNames) {
+        if (base == null) base = BASE_NAME;
         String suffix = extension == null ? "" : extension.trim().toLowerCase(Locale.ROOT);
         if (!suffix.isEmpty() && !suffix.startsWith(".")) suffix = "." + suffix;
         Set<String> occupied = new HashSet<>();
@@ -19,10 +20,10 @@ final class DownloadFileNaming {
                 if (name != null) occupied.add(name.toLowerCase(Locale.ROOT));
             }
         }
-        String candidate = BASE_NAME + suffix;
+        String candidate = base + suffix;
         if (!occupied.contains(candidate.toLowerCase(Locale.ROOT))) return candidate;
         for (int index = 1; ; index++) {
-            candidate = BASE_NAME + " (" + index + ")" + suffix;
+            candidate = base + " (" + index + ")" + suffix;
             if (!occupied.contains(candidate.toLowerCase(Locale.ROOT))) return candidate;
         }
     }

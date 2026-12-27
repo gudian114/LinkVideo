@@ -1,264 +1,92 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/settings_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:orientation="vertical">
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="@color/surface">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:paddingStart="56dp"
-            android:paddingEnd="56dp"
-            android:text="@string/settings"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp" />
-
-        <ImageButton
-            android:id="@+id/settings_back"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_gravity="start|center_vertical"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/back_description"
-            android:padding="14dp"
-            android:src="@drawable/ic_back" />
-        <ImageButton
-            android:id="@+id/settings_announcement"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_gravity="end|center_vertical"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/announcement_title"
-            android:padding="14dp"
-            android:src="@drawable/ic_announcement" />
-    </FrameLayout>
-
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:clipToPadding="false">
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_margin="24dp"
-        android:background="@drawable/card_background"
-        android:orientation="vertical"
-        android:padding="18dp">
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:labelFor="@id/video_retention_choice"
-            android:text="@string/video_retention_label"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:background="@drawable/input_background"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp">
-
-            <Spinner
-                android:id="@+id/video_retention_choice"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:backgroundTint="@color/accent"
-                android:entries="@array/video_retention_options"
-                android:spinnerMode="dropdown" />
-        </FrameLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/batch_preview_toggle"
-                android:text="@string/batch_preview_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/batch_preview_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/settings_root" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" android:scrollbars="none" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingTop="12dp" android:paddingBottom="98dp" android:focusableInTouchMode="true">
+        <TextView style="@style/PageTitle" android:text="@string/settings" android:layout_marginBottom="0dp" />
+        <TextView style="@style/SectionTitle" android:text="@string/appearance" />
+        <LinearLayout style="@style/PrefGroup">
+            <LinearLayout android:id="@+id/theme_choice" style="@style/Pref" android:focusable="true">
+                <TextView style="@style/PrefLabel" android:drawableStart="@drawable/ic_lv_moon" android:text="@string/theme_label" />
+                <TextView android:id="@+id/theme_choice_value" style="@style/PrefValue" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/language_choice" style="@style/Pref" android:focusable="true">
+                <TextView style="@style/PrefLabel" android:drawableStart="@drawable/ic_lv_globe" android:text="@string/language_title" />
+                <TextView android:id="@+id/language_choice_value" style="@style/PrefValue" />
+            </LinearLayout>
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/batch_clear_on_return_toggle"
-                android:text="@string/batch_clear_on_return_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/batch_clear_on_return_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+        <TextView style="@style/SectionTitle" android:text="@string/parse" />
+        <LinearLayout style="@style/PrefGroup">
+            <Switch android:id="@+id/video_retention_choice" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_video"
+                android:text="@string/keep_video" />
+            <Switch android:id="@+id/douyin_browser_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_panels_top_left"
+                android:text="@string/douyin_browser_setting" />
         </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:labelFor="@id/batch_selection_choice"
-            android:text="@string/batch_selection_setting"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp" />
-        <Button
-            android:id="@+id/batch_selection_choice"
-            style="@style/InputGridButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:minHeight="56dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/input_background"
-            android:backgroundTint="@null"
-            android:stateListAnimator="@null"
-            android:drawableEnd="@drawable/ic_dropdown"
-            android:drawablePadding="8dp"
-            android:gravity="start|center_vertical"
-            android:paddingStart="12dp"
-            android:paddingEnd="12dp"
-            android:textColor="@color/text_primary"
-            android:textSize="16sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/douyin_browser_toggle"
-                android:text="@string/douyin_browser_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/douyin_browser_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+        <TextView style="@style/SectionTitle" android:text="@string/batch_parse" />
+        <LinearLayout style="@style/PrefGroup">
+            <Switch android:id="@+id/batch_preview_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_square_play"
+                android:text="@string/batch_preview_setting" />
+            <Switch android:id="@+id/batch_clear_on_return_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_eraser"
+                android:text="@string/batch_clear_on_return_setting" />
+            <LinearLayout android:id="@+id/batch_selection_choice" style="@style/Pref" android:focusable="true">
+                <TextView style="@style/PrefLabel" android:drawableStart="@drawable/ic_lv_list_checks" android:text="@string/batch_selection_setting" />
+                <TextView android:id="@+id/batch_selection_choice_value" style="@style/PrefValue" />
+            </LinearLayout>
         </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/batch_parse_toggle"
-                android:text="@string/batch_parse_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/batch_parse_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+        <TextView style="@style/SectionTitle" android:text="@string/network_group" />
+        <LinearLayout style="@style/PrefGroup">
+            <Switch android:id="@+id/resume_files" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_download"
+                android:text="@string/resume_files" />
+            <Switch android:id="@+id/auto_network" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_wifi"
+                android:text="@string/auto_network" />
+            <Switch android:id="@+id/mobile_resume" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_signal"
+                android:text="@string/mobile_resume" />
+            <Switch android:id="@+id/smart_links" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_copy_check"
+                android:text="@string/smart_links" />
+            <Switch android:id="@+id/refresh_url" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_refresh_cw"
+                android:text="@string/refresh_url" />
+            <LinearLayout android:id="@+id/download_limit" style="@style/Pref" android:focusable="true">
+                <TextView style="@style/PrefLabel" android:drawableStart="@drawable/ic_lv_gauge" android:text="@string/download_limit_title" />
+                <TextView android:id="@+id/download_limit_value" style="@style/PrefValue" />
+            </LinearLayout>
         </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/batch_reparse_toggle"
-                android:text="@string/batch_reparse_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/batch_reparse_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+        <TextView style="@style/SectionTitle" android:text="@string/batch_actions" />
+        <LinearLayout style="@style/PrefGroup">
+            <Switch android:id="@+id/batch_parse_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_play"
+                android:text="@string/parse" />
+            <Switch android:id="@+id/batch_reparse_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_rotate_cw"
+                android:text="@string/reparse" />
+            <Switch android:id="@+id/batch_clear_toggle" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_eraser"
+                android:text="@string/clear_link" />
         </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:labelFor="@id/batch_clear_toggle"
-                android:text="@string/batch_clear_setting"
-                android:textColor="@color/text_primary"
-                android:textSize="16sp" />
-            <Switch
-                android:id="@+id/batch_clear_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:minHeight="48dp"
-                android:showText="true"
-                android:textOff="@string/switch_off"
-                android:textOn="@string/switch_on" />
+        <TextView style="@style/SectionTitle" android:text="@string/about_app" />
+        <LinearLayout style="@style/PrefGroup">
+            <Button android:id="@+id/settings_announcement" style="@style/Pref"
+                android:drawableStart="@drawable/ic_announcement" android:drawableEnd="@drawable/ic_dropdown"
+                android:text="@string/announcement_title" />
+            <Button android:id="@+id/check_update" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_circle_arrow_up" android:drawableEnd="@drawable/ic_dropdown"
+                android:text="@string/update_check" />
+            <Button android:id="@+id/current_changes" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_info" android:drawableEnd="@drawable/ic_dropdown"
+                android:text="@string/changes_row" />
+            <Button android:id="@+id/github_button" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_github" android:drawableEnd="@drawable/ic_lv_arrow_up_right"
+                android:text="@string/github" />
+            <Button android:id="@+id/contact_button" style="@style/Pref"
+                android:drawableStart="@drawable/ic_lv_mail" android:drawableEnd="@drawable/ic_dropdown"
+                android:text="@string/contact_author" />
         </LinearLayout>
-
-        <Button
-            android:id="@+id/check_update"
-            style="@style/InputBlueButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="24dp"
-            android:text="@string/update_check" />
+        <TextView android:id="@+id/build_label" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="13sp" android:layout_marginTop="22dp"
+            android:textColor="@color/muted" android:gravity="center" />
     </LinearLayout>
-    </ScrollView>
-</LinearLayout>
+</ScrollView>

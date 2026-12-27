@@ -1,0 +1,75 @@
+<resources>
+    <style name="PanelAnimation" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/panel_in</item>
+        <item name="android:windowExitAnimation">@anim/panel_out</item>
+    </style>
+    <style name="ContactAnimation" parent="@android:style/Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/contact_in</item>
+        <item name="android:windowExitAnimation">@anim/contact_out</item>
+    </style>
+    <style name="PanelTheme" parent="@android:style/Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.53</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:windowAnimationStyle">@style/PanelAnimation</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:textColorPrimary">@color/text_primary</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+    <style name="PanelSurface">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:background">@drawable/sheet_background</item>
+        <item name="android:paddingHorizontal">21dp</item>
+        <item name="android:paddingTop">9dp</item>
+        <item name="android:paddingBottom">19dp</item>
+    </style>
+    <style name="PanelHandle">
+        <item name="android:layout_width">35dp</item>
+        <item name="android:layout_height">4dp</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:background">@drawable/sheet_grip</item>
+        <item name="android:layout_marginBottom">20dp</item>
+    </style>
+    <style name="PanelTitle">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">20sp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:layout_marginBottom">16dp</item>
+    </style>
+    <style name="PanelBody">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:lineSpacingExtra">5dp</item>
+        <item name="android:paddingBottom">12dp</item>
+    </style>
+    <style name="PanelRow" parent="ActionText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:minHeight">52dp</item>
+        <item name="android:paddingVertical">10dp</item>
+        <item name="android:paddingHorizontal">0dp</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:background">@drawable/row_feedback</item>
+        <item name="android:backgroundTint">@null</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+    <style name="PanelClose" parent="PanelRow">
+        <item name="android:layout_marginTop">9dp</item>
+        <item name="android:background">@drawable/sheet_close</item>
+        <item name="android:foreground">@drawable/row_feedback</item>
+        <item name="android:gravity">center</item>
+    </style>
+</resources>

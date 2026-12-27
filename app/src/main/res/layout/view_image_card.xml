@@ -10,7 +10,7 @@
         android:id="@+id/image_frame"
         android:layout_width="match_parent"
         android:layout_height="160dp"
-        android:background="@color/image_placeholder">
+        android:background="@drawable/thumb_background">
 
         <ImageView
             android:id="@+id/gallery_image"
@@ -37,11 +37,30 @@
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
             android:visibility="gone" />
+        <TextView
+            android:id="@+id/image_number"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="4dp"
+            android:background="@drawable/image_badge"
+            android:gravity="center"
+            android:minWidth="26dp"
+            android:padding="4dp"
+            android:textColor="@android:color/white" />
+        <CheckBox
+            android:id="@+id/image_selected"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="end|top"
+            android:button="@null" android:backgroundTint="@null" android:foreground="@drawable/check_indicator" android:foregroundGravity="center"
+            android:background="@drawable/image_badge"
+            android:saveEnabled="false"
+            android:visibility="gone" />
     </FrameLayout>
 
     <Button
         android:id="@+id/image_download_button"
-        style="@style/ImageDownloadButton"
+        style="@style/Secondary" android:textSize="14sp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
@@ -49,7 +68,7 @@
 
     <Button
         android:id="@+id/image_view_button"
-        style="@style/ImageViewButton"
+        style="@style/ActionText" android:textSize="14sp"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"

@@ -7,6 +7,19 @@ import java.util.Map;
 import static org.junit.Assert.*;
 
 public class VideoParserTest {
+    @Test public void upgradesBilibiliHttpCoverOnlyForImageHosts() throws Exception {
+        for (String host : new String[]{"i0.hdslb.com", "i2.hdslb.com", "i0.hdslb.com.example", "i0.hdslb.com@other.example"}) {
+            FakeHttp http = new FakeHttp()
+                    .reply("/x/web-interface/view?", "https://api.bilibili.com/view",
+                            "{\"code\":0,\"data\":{\"pic\":\"http://" + host + "/bfs/archive/test.jpg?size=1\",\"cid\":7}}")
+                    .reply("/x/player/playurl?", "https://api.bilibili.com/play",
+                            "{\"code\":0,\"data\":{\"durl\":[{\"url\":\"https://v.example/test.mp4\"}]}}");
+            VideoResult result = (VideoResult) new VideoParser(http).parse("BV1xx411c7mD");
+            assertEquals(host.endsWith(".hdslb.com") ? "https://" + host + "/bfs/archive/test.jpg?size=1" : "",
+                    result.coverUrl);
+        }
+    }
+
     @Test public void addsBilibiliCombinedStreamForPreviewWithoutReplacingDashDownload() throws Exception {
         FakeHttp http = new FakeHttp()
                 .reply("/x/web-interface/view?bvid=BV1xx411c7mD", "https://api.bilibili.com/view",

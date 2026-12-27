@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edit only the text. Keep the resource names and numbered placeholders. -->
+    <string name="image_download_running">正在下載…</string>
+    <string name="queue_active">下載中</string>
+    <string name="queue_done">已完成</string>
+    <string name="queue_failed">失敗</string>
+    <string name="queue_select">多選</string>
+    <string name="queue_restart_hint">續傳前會核對檔案是否一致</string>
+    <string name="resume_files">開啟斷點續傳</string>
+    <string name="redownload">重新下載</string>
+    <string name="resume">繼續</string>
+    <string name="pause">暫停</string>
+    <string name="queue_waiting">排隊中</string>
+    <string name="queue_paused">已暫停</string>
+    <string name="queue_network">等待網路</string>
+    <string name="queue_verify">等待驗證</string>
+    <string name="queue_restart">需重新下載</string>
+    <string name="queue_canceled">已取消</string>
+    <string name="queue_busy">正在處理任務…</string>
+    <string name="queue_pausing">正在暫停…</string>
+    <string name="queue_wait_network">等待網路恢復或手動繼續</string>
+    <string name="queue_saved_bytes">已儲存 %1$s</string>
+    <string name="queue_remaining">剩餘 %1$s</string>
+    <string name="queue_rate">%1$s/秒</string>
+    <string name="queue_eta">約剩 %1$d 分 %2$d 秒</string>
+    <string name="queue_connect">正在連接媒體伺服器…</string>
+    <string name="queue_refreshing">正在更新媒體地址…</string>
+    <string name="queue_retrying">連接中斷，正在重試…</string>
+    <string name="queue_merging">正在合併影音…</string>
+    <string name="queue_selected">已選 %1$d 項</string>
+    <string name="queue_limit">同時下載 %1$d 個 · %2$s</string>
+    <string name="resume_disabled">已關閉斷點續傳</string>
+    <string name="queue_hint_text">長按可多選，刪除記錄會保留檔案</string>
+    <string name="pause_all">全部暫停</string>
+    <string name="resume_all">全部繼續</string>
+    <string name="restart_title">從頭重新下載？</string>
+    <string name="refresh_resume">更新下載地址並繼續</string>
+    <string name="restart_download">從頭重新下載</string>
+    <string name="clean_temp">清理臨時檔案</string>
+    <string name="verify_now">去驗證</string>
+    <string name="restart_now">從頭下載</string>
+    <string name="error_verify">請開啟原作品完成驗證</string>
+    <string name="error_changed">作品或圖集已變化，請重新解析</string>
+    <string name="error_network">網路異常，請稍後重試</string>
+    <string name="error_private">原作品不可用或需要登入</string>
+    <string name="error_storage">請檢查儲存空間和權限</string>
+    <string name="error_badlink">請檢查分享連結和平台是否受支援</string>
+    <string name="error_image_size">圖片檔案超過 20 MB</string>
+    <string name="error_incomplete">檔案不完整或已變化，請重新下載</string>
+    <string name="file_check">正在驗證檔案完整性…</string>
+    <string name="resuming">正在續傳…</string>
+
+    <string name="resume_unsupported">伺服器未接受分段請求。已保留進度，可嘗試更新網址。</string>
+    <string name="resume_changed">影片軌道或檔案內容與已儲存的部分不符，已停止續傳。</string>
+    <string name="resume_invalid_range">伺服器傳回的範圍或檔案大小不符，已保留進度。</string>
+    <string name="resume_no_metadata">缺少核對檔案所需的資訊，已保留暫存檔。</string>
+    <string name="resume_batch_count">已提交 %1$d 項繼續下載</string>
+    <string name="resume_batch_blocked">。另有 %1$d 項需個別驗證或確認重新下載</string>
+    <string name="resume_batch_busy">。%1$d 項正在處理，請稍後再試</string>
+    <string name="resume_batch_none">沒有暫停的任務，目前的任務正在下載或排隊。</string>
+    <string name="resume_track">作品或目前軌道與斷點不符，已保留進度。</string>
+    <string name="resume_validator">伺服器傳回的檔案識別資訊不符，已保留進度。</string>
+    <string name="resume_overlap">斷點處的資料不符，已保留進度。</string>
+</resources>

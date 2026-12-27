@@ -73,23 +73,23 @@ public class BatchSelectionTest {
         batch.toggleSelectAll();
         assertTrue(batch.allSelected());
         assertEquals(Arrays.asList(0, 2), batch.selectedTargets());
-        assertEquals(Arrays.asList(0, 2), batch.downloadTargets());
+        assertEquals(Arrays.asList(0, 2), batch.downloadTargets(true));
     }
 
     @Test public void choosingVideoOneAndThreeDownloadsOnlyThoseAndEmptyNeverMeansAll() {
         BatchState batch = entries(3);
         for (int i = 0; i < 3; i++) batch.entry(i).acceptVideo(video());
-        assertEquals(Arrays.asList(0, 1, 2), batch.downloadTargets());
+        assertEquals(Arrays.asList(0, 1, 2), batch.downloadTargets(true));
         batch.beginSelection(true);
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
         batch.setSelected(0, true);
         batch.setSelected(2, true);
-        assertEquals(Arrays.asList(0, 2), batch.downloadTargets());
+        assertEquals(Arrays.asList(0, 2), batch.downloadTargets(true));
         batch.toggleSelectAll();
         batch.toggleSelectAll();
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
         batch.cancelSelection();
-        assertEquals(Arrays.asList(0, 1, 2), batch.downloadTargets());
+        assertEquals(Arrays.asList(0, 1, 2), batch.downloadTargets(true));
     }
 
     @Test public void deletingVideoResultsPreservesLinksAndOtherResults() {
@@ -119,7 +119,7 @@ public class BatchSelectionTest {
         batch.entry(0).acceptVideo(video());
         batch.beginSelection(false);
         batch.setSelected(0, true);
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
     }
 
     @Test public void clearingBatchResetsSelectionAsWellAsInputs() {
@@ -145,7 +145,7 @@ public class BatchSelectionTest {
             restored = (BatchState) input.readObject();
         }
         assertTrue(restored.selectingVideos());
-        assertEquals(Arrays.asList(0, 2), restored.downloadTargets());
+        assertEquals(Arrays.asList(0, 2), restored.downloadTargets(true));
         restored.deleteSelected(false);
         assertEquals(Collections.singletonList(1), restored.videoTargets());
     }
@@ -194,7 +194,7 @@ public class BatchSelectionTest {
         BatchState batch = new BatchState();
         for (int i = 0; i < count; i++) {
             batch.entry(i).input = "链接" + i;
-            if (i + 1 < count) batch.next(i);
+            if (i + 1 < count) batch.next(i, false);
         }
         return batch;
     }

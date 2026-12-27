@@ -1,8 +1,6 @@
 package com.linkvideo.parser;
 
-import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -10,7 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
-import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -25,7 +22,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-public final class UpdateActivity extends Activity {
+public final class UpdateActivity extends LocalizedActivity {
     private static final int REQUEST_INSTALL_PERMISSION = 4025;
     private static final String STATE_MANIFEST = "update_manifest";
     private static final String STATE_READY_MESSAGE = "update_ready_message";
@@ -49,14 +46,16 @@ public final class UpdateActivity extends Activity {
     private int generation;
     private boolean waitingForPermission;
     private String preservedReadyMessage;
+    private long installedCode;
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_update);
         bindViews();
-        applyWindowInsets();
+        Sheet.position(getWindow());
         findViewById(R.id.update_back).setOnClickListener(ignored -> finish());
         showCurrentVersion();
+        showInstalledNotes();
         if (state != null && state.containsKey(STATE_MANIFEST)) {
             try {
                 manifest = UpdateManifestParser.parse(state.getString(STATE_MANIFEST, ""));
@@ -94,7 +93,7 @@ public final class UpdateActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != REQUEST_INSTALL_PERMISSION) return;
         waitingForPermission = false;
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
             renderReadyPreserving(getString(R.string.update_permission_denied));
         } else {
             verifySavedDownload(true);
@@ -127,7 +126,8 @@ public final class UpdateActivity extends Activity {
 
     private void showCurrentVersion() {
         try {
-            ApkDescriptor current = ApkArchiveInspector.current(this);
+            ApkDescriptor current = ApkArchiveInspector.currentVersion(this);
+            installedCode = current.versionCode();
             currentVersion.setText(getString(R.string.update_current_version, current.versionName(), current.versionCode()));
         } catch (RuntimeException exception) {
             currentVersion.setText(getString(R.string.update_current_version_unknown));
@@ -140,6 +140,7 @@ public final class UpdateActivity extends Activity {
         manifest = null;
         verifiedApk = null;
         preservedReadyMessage = null;
+        showInstalledNotes();
         renderBusy(getString(R.string.update_checking), false);
         task = executor.submit(() -> {
             try {
@@ -219,7 +220,8 @@ public final class UpdateActivity extends Activity {
         ApkDescriptor candidate = ApkArchiveInspector.inspect(this, apk);
         operationCancellation.throwIfCanceled();
         ApkValidationPolicy.ValidationResult result = ApkValidationPolicy.validate(expected,
-                candidate, installed.versionCode(), apk.length(), installed.signerDigests());
+                candidate, installed.versionCode(), apk.length(), installed.signerDigests(),
+                getString(R.string.update_package_mismatch), getString(R.string.update_signature_mismatch));
         if (!result.valid()) throw new UpdateFailure(result.message());
     }
 
@@ -304,7 +306,7 @@ public final class UpdateActivity extends Activity {
             renderManifestDecision(decision);
             return;
         }
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+        if (!getPackageManager().canRequestPackageInstalls()) {
             waitingForPermission = true;
             status.setText(R.string.update_permission_required);
             Intent permission = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -450,7 +452,7 @@ public final class UpdateActivity extends Activity {
     }
 
     private UpdatePolicy.Decision evaluatePolicy(UpdateManifest expected) {
-        ApkDescriptor current = ApkArchiveInspector.current(this);
+        ApkDescriptor current = ApkArchiveInspector.currentVersion(this);
         return UpdatePolicy.evaluate(expected, getPackageName(), current.versionCode(), Build.VERSION.SDK_INT);
     }
 
@@ -470,18 +472,29 @@ public final class UpdateActivity extends Activity {
     }
 
     private void renderManifestDecision(UpdatePolicy.Decision decision) {
+        if (decision != UpdatePolicy.Decision.UPDATE_AVAILABLE) showManifest(manifest);
         if (decision == UpdatePolicy.Decision.UNSUPPORTED_DEVICE) renderUnsupported();
         else if (decision == UpdatePolicy.Decision.LATEST) renderLatest();
         else renderAvailable();
     }
 
+    private void showInstalledNotes() {
+        latestVersion.setText(currentChangesTitle());
+        packageSize.setVisibility(View.GONE);
+        releaseNotes.setText(R.string.current_notes);
+    }
+
     private void showManifest(UpdateManifest value) {
-        if (value == null) return;
+        if (value == null || value.versionCode() < installedCode) {
+            showInstalledNotes();
+            return;
+        }
+        packageSize.setVisibility(View.VISIBLE);
         latestVersion.setText(getString(R.string.update_latest_version,
                 value.versionName(), value.versionCode()));
         packageSize.setText(getString(R.string.update_package_size,
                 value.sizeBytes() > 0 ? humanSize(value.sizeBytes()) : getString(R.string.update_size_unknown)));
-        releaseNotes.setText(value.releaseNotes());
+        releaseNotes.setText(value.releaseNotes(getResources().getConfiguration().getLocales().get(0)));
     }
 
     private void hideProgress() {
@@ -518,30 +531,13 @@ public final class UpdateActivity extends Activity {
 
     private String message(Exception exception, int fallback) {
         if (exception instanceof UpdateFailure && exception.getMessage() != null) return exception.getMessage();
-        String value = exception.getMessage();
-        return value == null || value.trim().isEmpty() ? getString(fallback) : value.trim();
+        return getString(fallback);
     }
 
     private static String humanSize(long bytes) {
         if (bytes >= 1024L * 1024L) return String.format(Locale.ROOT, "%.1f MB", bytes / 1048576.0);
         if (bytes >= 1024) return String.format(Locale.ROOT, "%.1f KB", bytes / 1024.0);
         return bytes + " B";
-    }
-
-    private void applyWindowInsets() {
-        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
-        View root = findViewById(R.id.update_root);
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            }
-            return insets;
-        });
-        root.requestApplyInsets();
     }
 
     private static final class UpdateFailure extends Exception {

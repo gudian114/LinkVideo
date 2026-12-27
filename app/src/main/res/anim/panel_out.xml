@@ -1,0 +1,4 @@
+<set xmlns:android="http://schemas.android.com/apk/res/android" android:interpolator="@interpolator/panel_curve">
+    <alpha android:fromAlpha="1" android:toAlpha="0" android:duration="180" android:startOffset="60" />
+    <translate android:fromYDelta="0%" android:toYDelta="100%" android:duration="300" />
+</set>

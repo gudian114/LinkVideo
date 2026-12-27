@@ -21,10 +21,10 @@ final class InstallOutcome {
 
     private InstallOutcome() { }
 
-    static Result fromStatus(int status, String systemMessage) {
-        if (status == STATUS_SUCCESS) return new Result(Kind.SUCCESS, "更新安装成功");
+    static Result fromStatus(int status, String systemMessage, String successMessage, String canceledMessage) {
+        if (status == STATUS_SUCCESS) return new Result(Kind.SUCCESS, successMessage);
         if (status == STATUS_FAILURE_ABORTED) {
-            return new Result(Kind.CANCELED, "安装已取消，当前版本未改变");
+            return new Result(Kind.CANCELED, canceledMessage);
         }
         String detail = systemMessage == null ? "" : systemMessage.trim();
         if (detail.length() > 160) detail = detail.substring(0, 160);

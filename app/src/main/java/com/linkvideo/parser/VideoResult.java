@@ -7,6 +7,8 @@ import java.util.List;
 public final class VideoResult implements ParsedResult {
     private static final long serialVersionUID = 1L;
 
+    final String workId;
+    final BiliParts parts;
     public final String platform;
     public final String title;
     public final String author;
@@ -26,6 +28,18 @@ public final class VideoResult implements ParsedResult {
 
     public VideoResult(String platform, String title, String author, List<String> coverUrls, String sourceUrl,
                        String note, double durationSeconds, List<MediaStream> streams) {
+        this(platform, title, author, coverUrls, sourceUrl, note, durationSeconds, streams, "");
+    }
+
+    VideoResult(String platform, String title, String author, List<String> coverUrls, String sourceUrl,
+                String note, double durationSeconds, List<MediaStream> streams, String workId) {
+        this(platform, title, author, coverUrls, sourceUrl, note, durationSeconds, streams, workId, null);
+    }
+
+    VideoResult(String platform, String title, String author, List<String> coverUrls, String sourceUrl,
+                String note, double durationSeconds, List<MediaStream> streams, String workId, BiliParts parts) {
+        this.parts = parts;
+        this.workId = workId;
         this.platform = platform;
         this.title = title;
         this.author = author;
@@ -35,6 +49,11 @@ public final class VideoResult implements ParsedResult {
         this.note = note;
         this.durationSeconds = durationSeconds;
         this.streams = Collections.unmodifiableList(streams);
+    }
+
+    VideoResult withParts(BiliParts selected) {
+        return new VideoResult(platform, title, author, coverUrls, sourceUrl, note, durationSeconds,
+                streams, workId, selected);
     }
 
     @Override public Kind kind() { return Kind.VIDEO; }

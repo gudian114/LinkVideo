@@ -2,16 +2,12 @@ package com.linkvideo.parser;
 
 import android.Manifest;
 import android.annotation.SuppressLint;
-import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,24 +19,29 @@ import android.view.GestureDetector;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.widget.VideoView;
 
-import java.io.IOException;
-import java.util.Locale;
+import androidx.core.view.OneShotPreDrawListener;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends LocalizedActivity {
     private static final String SAVED_INPUT = "input_text";
     private static final int REQUEST_STORAGE = 1001;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -48,7 +49,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService coverExecutor = Executors.newSingleThreadExecutor();
     private Future<?> parseTask;
     private Future<?> coverTask;
-    private Future<?> downloadTask;
+    private final Runnable downloadObserver = this::renderDownloads;
+    private DownloadQueue.Item videoTask, coverDownloadTask;
     private long generation;
     private volatile boolean destroyed;
     private EditText input;
@@ -64,7 +66,7 @@ public final class MainActivity extends Activity {
     private ProgressBar downloadProgress;
     private TextView status;
     private Button errorDetailsButton;
-    private AlertDialog errorDetailsDialog;
+    private Sheet errorDetailsDialog;
     private AnnouncementDialog announcement;
     private TextView downloadDetail;
     private View resultCard;
@@ -83,8 +85,9 @@ public final class MainActivity extends Activity {
     private boolean previewPrepared;
     private boolean previewSeeking;
     private long previewAspectRequest;
-    private boolean downloadRunning;
-    private boolean pendingCoverDownload;
+    private boolean pendingCoverDownload, checkingParts;
+    private boolean[] pendingParts;
+    private Sheet partsDialog;
     private final Runnable hidePreviewControls = () -> {
         previewState.hideControls();
         if (!previewState.controlsVisible()) {
@@ -97,21 +100,150 @@ public final class MainActivity extends Activity {
             if (!previewPrepared || destroyed) return;
             try {
                 int duration = previewVideo.getDuration();
-                if (duration > 0) previewSeek.setMax(duration);
+                if (duration > 0 && duration != previewSeek.getMax()) setPreviewDuration(duration);
                 int position = previewVideo.getCurrentPosition();
                 if (!previewSeeking) previewSeek.setProgress(position);
-                previewTime.setText(PreviewTime.format(position, duration));
+                previewTime.setText(PreviewTime.format(position, previewSeek.getMax()));
                 if (previewVideo.isPlaying()) handler.postDelayed(this, 500);
             } catch (RuntimeException ignored) { }
         }
     };
+
+    private PageDeck pages;
+    private GlassDock dock;
+    private DownloadsPage downloadsPage;
+    private BatchPage batchPage;
+    private SettingsPage settingsPage;
+    private int tab;
+    private boolean started, keyboard;
+    private static final String OPEN_TASKS = "com.linkvideo.parser.DOWNLOADS";
+
+    static Intent downloadsIntent(android.content.Context context) {
+        return new Intent(context, MainActivity.class).setAction(OPEN_TASKS)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+    }
+
+    static void openDownloads(android.content.Context context) {
+        context.startActivity(downloadsIntent(context));
+    }
+
+    boolean selecting() {
+        return tab == PageDeck.DOWNLOADS && downloadsPage != null && downloadsPage.selecting()
+                || tab == PageDeck.BATCH && batchPage != null && batchPage.selecting();
+    }
+
+    void updateDock() {
+        if (dock != null) dock.setVisibility(keyboard || selecting() ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    void updateBatchScroll() {
+        if (batchPage != null) batchPage.updateJumpButtons();
+    }
+
+    void onKeyboard(boolean visible) {
+        keyboard = visible;
+        updateDock();
+    }
+
+    void navigate(int next) {
+        if (tab == next) { pages.go(tab); return; }
+        if (tab == PageDeck.BATCH && next == PageDeck.HOME && batchPage.confirmReturn(() -> switchTab(next))) {
+            pages.go(tab);
+            return;
+        }
+        switchTab(next);
+    }
+
+    private void switchTab(int next) {
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            WindowCompat.getInsetsController(getWindow(), focus).hide(WindowInsetsCompat.Type.ime());
+            focus.clearFocus();
+        }
+        if (started) stopTab();
+        if (tab == PageDeck.HOME && previewState.mode() != PreviewState.Mode.COVER) {
+            resetPreview();
+            renderPreviewControls();
+        }
+        tab = next;
+        pages.go(next);
+        if (started) startTab();
+        updateDock();
+    }
+
+    private void startTab() {
+        if (tab == PageDeck.DOWNLOADS) downloadsPage.start();
+        if (tab == PageDeck.BATCH) {
+            batchPage.start();
+            batchPage.resume();
+        }
+    }
+
+    private void stopTab() {
+        if (tab == PageDeck.DOWNLOADS) downloadsPage.stop();
+        if (tab == PageDeck.BATCH) batchPage.stop();
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override public void onBackPressed() {
+        if (tab == PageDeck.HOME) super.onBackPressed();
+        else if (!selecting()) navigate(PageDeck.HOME);
+        else if (tab == PageDeck.BATCH) batchPage.cancelSelection();
+        else downloadsPage.selectionMode(false);
+    }
+
+    private void inputState() {
+        boolean idle = !resultState.isParsing();
+        clearButton.setEnabled(idle && input.length() > 0);
+        parseButton.setEnabled(!idle || !input.getText().toString().trim().isEmpty());
+    }
+
+    private void showEditor(boolean editing) {
+        input.setVisibility(editing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.input_actions).setVisibility(editing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.home_hint).setVisibility(editing ? View.VISIBLE : View.GONE);
+        findViewById(R.id.change_link).setVisibility(editing ? View.GONE : View.VISIBLE);
+        reparseButton.setVisibility(editing ? View.GONE : View.VISIBLE);
+        TextView summary = findViewById(R.id.source_summary);
+        String link = input.getText().toString().trim();
+        if (!editing) {
+            try { link = LinkInput.parse(link).url; }
+            catch (Exception ignored) { link = resultState.current().sourceUrl; }
+        }
+        summary.setText(editing ? "" : link);
+        textView(R.id.source_name).setText(editing ? R.string.input_label : R.string.link_summary);
+        findViewById(R.id.summary_line).setVisibility(editing ? View.GONE : View.VISIBLE);
+        status.setCompoundDrawablesRelativeWithIntrinsicBounds(editing ? 0 : R.drawable.ic_success, 0, 0, 0);
+        if (editing && resultCard.getVisibility() == View.VISIBLE) {
+            resetPreview();
+            renderPreviewControls();
+            resultCard.setVisibility(View.GONE);
+        }
+        summary.setVisibility(editing ? View.GONE : View.VISIBLE);
+        inputState();
+    }
+
+    private void editLink(boolean clear) {
+        if (resultState.isParsing()) return;
+        if (clear) {
+            resultState.finished(false);
+            clearVideoDisplay();
+            input.setText("");
+        }
+        status.setVisibility(View.GONE);
+        errorDetailsButton.setVisibility(View.GONE);
+        showEditor(true);
+        input.requestFocus();
+        if (!clear) input.selectAll();
+        WindowCompat.getInsetsController(getWindow(), input).show(WindowInsetsCompat.Type.ime());
+    }
 
     @Override
     @SuppressLint("ClickableViewAccessibility")
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        applyWindowInsets();
+        AndroidCompat.applyWindowInsets(this, R.id.root);
         input = findViewById(R.id.input);
         pasteButton = findViewById(R.id.paste_button);
         parseButton = findViewById(R.id.parse_button);
@@ -130,6 +262,7 @@ public final class MainActivity extends Activity {
         cover = findViewById(R.id.cover);
         coverStatus = findViewById(R.id.cover_status);
         previewFrame = findViewById(R.id.preview_frame);
+        previewFrame.setClipToOutline(true);
         previewVideo = findViewById(R.id.preview_video);
         previewCenterControl = findViewById(R.id.preview_center_control);
         previewBottomControl = findViewById(R.id.preview_bottom_control);
@@ -180,8 +313,7 @@ public final class MainActivity extends Activity {
         previewVideo.setOnPreparedListener(player -> {
             previewPrepared = true;
             updatePreviewAspect(player.getVideoWidth(), player.getVideoHeight());
-            previewSeek.setMax(Math.max(1, player.getDuration()));
-            previewTime.setText(PreviewTime.format(0, player.getDuration()));
+            setPreviewDuration(player.getDuration());
             cover.setVisibility(View.GONE);
             previewVideo.setVisibility(View.VISIBLE);
             previewVideo.start();
@@ -221,53 +353,61 @@ public final class MainActivity extends Activity {
             } else requestParse();
         });
         reparseButton.setOnClickListener(view -> requestParse());
-        clearButton.setOnClickListener(view -> clearLink());
-        findViewById(R.id.settings_button).setOnClickListener(view ->
-                startActivity(new Intent(this, SettingsActivity.class)));
-        findViewById(R.id.batch_button).setOnClickListener(view ->
-                startActivity(new Intent(this, BatchActivity.class)));
-        findViewById(R.id.original_button).setOnClickListener(view -> openOriginal());
-        findViewById(R.id.copy_video_button).setOnClickListener(view -> copyVideoUrl());
-        downloadButton.setOnClickListener(view -> startDownload());
+        clearButton.setOnClickListener(view -> editLink(true));
+        findViewById(R.id.change_link).setOnClickListener(view -> editLink(false));
+        CaptionEditor.bindMore(this, resultCard, this::openOriginal, this::copyVideoUrl);
+        downloadButton.setOnClickListener(view -> startDownload(null));
+        findViewById(R.id.select_parts).setOnClickListener(view -> {
+            VideoResult result = resultState.current();
+            if (result == null || result.parts == null || parseTask != null || checkingParts) return;
+            partsDialog = BiliPartDialog.show(this, result.parts, selected -> {
+                if (result == resultState.current()) startDownload(selected);
+            });
+        });
         coverDownloadButton.setOnClickListener(view -> startCoverDownload());
+        pages = findViewById(R.id.pages);
+        dock = findViewById(R.id.dock);
+        announcement = new AnnouncementDialog(this);
+        downloadsPage = new DownloadsPage(this, savedInstanceState);
+        batchPage = new BatchPage(this, savedInstanceState);
+        settingsPage = new SettingsPage(this, announcement::show);
+        tab = savedInstanceState != null ? savedInstanceState.getInt("active_page", PageDeck.HOME)
+                : OPEN_TASKS.equals(getIntent().getAction()) ? PageDeck.DOWNLOADS : PageDeck.HOME;
+        pages.attach(this, dock, tab);
+        updateDock();
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) { }
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { inputState(); }
+            @Override public void afterTextChanged(android.text.Editable text) { }
+        });
+        inputState();
         if (savedInstanceState != null) {
             input.setText(savedInstanceState.getString(SAVED_INPUT, ""));
+            Object previous = getLastNonConfigurationInstance();
+            if (previous instanceof Display) {
+                Display display = (Display) previous;
+                showResult(display.result);
+                videoTask = display.video;
+                coverDownloadTask = display.cover;
+                pendingParts = savedInstanceState.getBooleanArray("pending_parts");
+                pendingCoverDownload = savedInstanceState.getBoolean("pending_cover");
+                if (savedInstanceState.getBoolean("editing_link")) showEditor(true);
+            }
         } else {
             receiveShare(getIntent());
         }
-        announcement = new AnnouncementDialog(this);
         announcement.restoreOrShow(savedInstanceState, true);
-    }
-
-    private void applyWindowInsets() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            getWindow().setDecorFitsSystemWindows(false);
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                            | View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                            | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
-        View root = findViewById(R.id.root);
-        root.setOnApplyWindowInsetsListener((view, insets) -> {
-            if (Build.VERSION.SDK_INT >= 30) {
-                Insets safe = insets.getInsets(WindowInsets.Type.systemBars()
-                        | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
-                view.setPadding(safe.left, safe.top, safe.right, safe.bottom);
-            } else {
-                view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                        insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
-            }
-            return insets;
-        });
-        root.requestApplyInsets();
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if (OPEN_TASKS.equals(intent.getAction())) {
+            downloadsPage.reset();
+            navigate(PageDeck.DOWNLOADS);
+            return;
+        }
         receiveShare(intent);
     }
 
@@ -275,10 +415,26 @@ public final class MainActivity extends Activity {
         if (intent == null || !Intent.ACTION_SEND.equals(intent.getAction())
                 || !"text/plain".equals(intent.getType())) return;
         CharSequence sharedText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-        if (sharedText != null) input.setText(sharedText);
+        if (sharedText != null) {
+            if (tab != PageDeck.HOME) switchTab(PageDeck.HOME);
+            cancelParseRequest();
+            finishLoading();
+            status.setVisibility(View.GONE);
+            errorDetailsButton.setVisibility(View.GONE);
+            input.setText(sharedText);
+            showEditor(true);
+        }
     }
 
     private void pasteFromClipboard() {
+        CharSequence text = readClipboard();
+        if (text == null) return;
+        input.setText(text);
+        input.setSelection(input.length());
+        requestParse();
+    }
+
+    CharSequence readClipboard() {
         try {
             ClipboardManager clipboard = getSystemService(ClipboardManager.class);
             ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
@@ -286,19 +442,19 @@ public final class MainActivity extends Activity {
                     ? null : clip.getItemAt(0).getText();
             if (text == null || text.toString().trim().isEmpty()) {
                 toast(R.string.clipboard_empty);
-                return;
+                return null;
             }
-            input.setText(text);
-            input.setSelection(input.length());
-            requestParse();
+            try {
+                LinkInput.parse(text.toString());
+            } catch (Exception invalid) {
+                toast(R.string.clipboard_bad);
+                return null;
+            }
+            return text;
         } catch (RuntimeException exception) {
             toast(R.string.clipboard_unavailable);
+            return null;
         }
-    }
-
-    private void clearLink() {
-        input.setText("");
-        input.requestFocus();
     }
 
     private void cancelWork() {
@@ -319,7 +475,6 @@ public final class MainActivity extends Activity {
     }
 
     private void requestParse() {
-        if (downloadRunning) return;
         errorDetailsButton.setVisibility(View.GONE);
         status.setTextColor(getColor(R.color.text_secondary));
         String text = input.getText().toString().trim();
@@ -329,6 +484,10 @@ public final class MainActivity extends Activity {
         }
         cancelParseRequest();
         resultState.started();
+        showEditor(true);
+        input.setEnabled(false);
+        status.setVisibility(View.VISIBLE);
+        WindowCompat.getInsetsController(getWindow(), input).hide(WindowInsetsCompat.Type.ime());
         long token = generation;
         beginParse(text, token);
     }
@@ -352,24 +511,25 @@ public final class MainActivity extends Activity {
                     if (!isCurrent(token)) return;
                     finishLoading();
                     if (result instanceof ImagePostResult) {
-                        boolean keepVideo = SettingsActivity.shouldKeepVideo(this);
+                        boolean keepVideo = SettingsPage.shouldKeepVideo(this);
                         resultState.finished(keepVideo);
                         if (!keepVideo) clearVideoDisplay();
+                        else if (resultState.current() != null) resultCard.setVisibility(View.VISIBLE);
                         status.setText(R.string.result_ready);
                         status.setTextColor(getColor(R.color.accent));
                         ImageGalleryActivity.open(this, (ImagePostResult) result);
                     } else {
                         showResult((VideoResult) result);
+                        revealResult(token, text);
                     }
                 });
             } catch (Exception exception) {
-                String message = exception.getMessage();
                 handler.post(() -> {
                     if (!isCurrent(token)) return;
                     resultState.failed();
                     finishLoading();
                     status.setTextColor(getColor(R.color.error));
-                    status.setText(TextUtils.isEmpty(message) ? getString(R.string.parse_failed) : message);
+                    status.setText(DownloadText.message(this, exception, R.string.parse_failed));
                     if (exception instanceof ParseFailure) {
                         String details = ((ParseFailure) exception).details;
                         errorDetailsButton.setVisibility(View.VISIBLE);
@@ -383,6 +543,22 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private void revealResult(long token, String parsedText) {
+        ScrollView scroll = findViewById(R.id.home_scroll);
+        OneShotPreDrawListener.add(scroll, () -> {
+            if (!isCurrent(token) || !hasWindowFocus() || !resultCard.isShown()
+                    || !parsedText.equals(input.getText().toString().trim())) return;
+            int target = resultState.takeScrollTarget(scroll.getScrollY(), Math.max(1, dock.getTop() - pages.getTop()),
+                    resultCard.getTop(), resultCard.getBottom());
+            if (target == scroll.getScrollY()) return;
+            if (input.hasFocus()) {
+                WindowCompat.getInsetsController(getWindow(), input).hide(WindowInsetsCompat.Type.ime());
+                input.clearFocus();
+            }
+            scroll.smoothScrollTo(0, target);
+        });
+    }
+
     private boolean isCurrent(long token) {
         return !destroyed && !isFinishing() && token == generation;
     }
@@ -390,21 +566,22 @@ public final class MainActivity extends Activity {
     private void finishLoading() {
         parseTask = null;
         parseProgress.stop();
-        parseButton.setText(R.string.parse);
+        input.setEnabled(true);
+        parseButton.setText(R.string.start_parse);
         parseProgressPanel.setVisibility(View.GONE);
         setParsingButtonsEnabled(true);
-        if (resultState.current() != null) enableDownloads();
+        inputState();
+        if (resultState.current() != null) {
+            if (!resultState.isParsing()) resultCard.setVisibility(View.VISIBLE);
+            enableDownloads();
+            renderDownloads();
+        }
     }
 
     private void setParsingButtonsEnabled(boolean enabled) {
         pasteButton.setEnabled(enabled);
         parseButton.setEnabled(enabled);
         reparseButton.setEnabled(enabled);
-    }
-
-    private void setInputActionsEnabled(boolean enabled) {
-        setParsingButtonsEnabled(enabled);
-        clearButton.setEnabled(enabled);
     }
 
     private void clearVideoDisplay() {
@@ -420,6 +597,7 @@ public final class MainActivity extends Activity {
         textView(R.id.caption_input).setText("");
         textView(R.id.author).setText("");
         textView(R.id.duration).setText("");
+        videoTask = coverDownloadTask = null;
         downloadProgress.setVisibility(View.GONE);
         downloadDetail.setText("");
         downloadDetail.setVisibility(View.GONE);
@@ -435,13 +613,22 @@ public final class MainActivity extends Activity {
         cover.setImageDrawable(null);
         cover.setVisibility(View.GONE);
         resultState.succeeded(result);
-        status.setText(R.string.result_ready);
+        showEditor(false);
+        status.setVisibility(View.VISIBLE);
+        status.setText(R.string.summary_done);
         status.setTextColor(getColor(R.color.accent));
-        textView(R.id.platform).setText(valueOr(result.platform, R.string.unknown));
+        textView(R.id.platform).setText(DownloadText.platform(this, valueOr(result.platform, R.string.unknown)));
         CaptionEditor.bind(this, result.title);
         textView(R.id.author).setText(getString(R.string.author_value,
                 valueOr(result.author, R.string.unknown)));
-        textView(R.id.duration).setText(getString(R.string.duration_value, formatDuration(result.durationSeconds)));
+        setPreviewDuration(0);
+        TextView picker = textView(R.id.select_parts);
+        BiliParts parts = result.parts;
+        boolean multiple = parts != null && parts.pages.size() > 1;
+        picker.setVisibility(multiple ? View.VISIBLE : View.GONE);
+        if (multiple) picker.setText(getString(R.string.parts_open,
+                parts.pages.get(parts.current).number, parts.total));
+        videoTask = coverDownloadTask = null;
         downloadProgress.setVisibility(View.GONE);
         downloadDetail.setVisibility(View.GONE);
         enableDownloads();
@@ -457,85 +644,106 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private String formatDuration(double seconds) {
-        if (!Double.isFinite(seconds) || seconds <= 0) return getString(R.string.unknown);
-        long total = Math.round(seconds);
-        return total >= 3600
-                ? String.format(Locale.ROOT, "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60)
-                : String.format(Locale.ROOT, "%d:%02d", total / 60, total % 60);
+    private void setPreviewDuration(int mediaMs) {
+        VideoResult result = resultState.current();
+        int duration = PreviewTime.durationMs(result == null ? 0 : result.durationSeconds, mediaMs);
+        previewSeek.setMax(Math.max(1, duration));
+        previewTime.setText(PreviewTime.format(0, duration));
+        String total = duration > 0 ? PreviewTime.formatPart(duration / 1000) : getString(R.string.unknown);
+        TextView badge = textView(R.id.duration);
+        badge.setContentDescription(getString(R.string.duration_value, total));
+        badge.setText(total);
     }
 
-    private void startDownload() {
-        if (resultState.current() == null || downloadRunning) return;
+    private void startDownload(boolean[] selected) {
+        if (resultState.current() == null) return;
         if (Build.VERSION.SDK_INT <= 28
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pendingCoverDownload = false;
+            pendingParts = selected;
             toast(R.string.storage_permission_needed);
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQUEST_STORAGE);
             return;
         }
-        beginDownload();
+        beginDownload(selected);
     }
 
-    private void beginDownload() {
+    private void beginDownload(boolean[] selected) {
         VideoResult result = resultState.current();
         if (result == null) return;
-        downloadRunning = true;
-        input.setEnabled(false);
-        setInputActionsEnabled(false);
-        downloadButton.setEnabled(false);
-        coverDownloadButton.setEnabled(false);
-        downloadButton.setText(R.string.download_running);
-        downloadProgress.setIndeterminate(true);
-        downloadProgress.setProgress(0);
-        downloadProgress.setVisibility(View.VISIBLE);
-        downloadDetail.setText(new DownloadProgress("", 0, 0).detail());
-        downloadDetail.setVisibility(View.VISIBLE);
-        status.setTextColor(getColor(R.color.text_secondary));
-        downloadTask = executor.submit(() -> {
-            try {
-                VideoDownloader.DownloadedFile saved = VideoDownloader.download(getApplicationContext(), result,
-                        state -> handler.post(() -> {
-                            if (destroyed) return;
-                            status.setText(state.message);
-                            downloadDetail.setText(state.detail());
-                            int percent = state.percent();
-                            downloadProgress.setIndeterminate(percent < 0);
-                            if (percent >= 0) downloadProgress.setProgress(percent);
-                        }));
-                handler.post(() -> {
-                    if (destroyed) return;
-                    finishDownload();
-                    status.setTextColor(getColor(R.color.accent));
-                    status.setText(R.string.download_complete);
-                    downloadProgress.setIndeterminate(false);
-                    downloadProgress.setProgress(100);
-                    downloadProgress.setVisibility(View.VISIBLE);
-                    downloadDetail.setText(getString(R.string.download_saved_path, saved.displayPath));
-                    downloadDetail.setVisibility(View.VISIBLE);
-                });
-            } catch (Exception exception) {
-                String message = exception.getMessage();
-                handler.post(() -> {
-                    if (destroyed) return;
-                    finishDownload();
-                    status.setTextColor(getColor(R.color.error));
-                    status.setText(TextUtils.isEmpty(message) ? getString(R.string.download_failed) : message);
-                    downloadProgress.setVisibility(View.GONE);
-                    downloadDetail.setText(TextUtils.isEmpty(message) ? getString(R.string.download_failed) : message);
-                    downloadDetail.setVisibility(View.VISIBLE);
-                });
+        if (result.parts != null) {
+            requestParts(result, selected == null ? result.parts.selection() : selected);
+            return;
+        }
+        videoTask = DownloadQueue.Item.video(result, false);
+        Downloads.get(this).enqueue(this, Collections.singletonList(videoTask));
+    }
+
+    private void requestParts(VideoResult result, boolean[] selected) {
+        if (checkingParts) return;
+        Downloads downloads = Downloads.get(this);
+        if (!downloads.loaded()) {
+            toast(R.string.parts_loading);
+            return;
+        }
+        BiliParts parts = result.parts;
+        if (!SettingsPage.smartLinks(this)) {
+            enqueueParts(parts, selected, Collections.emptyMap(), false);
+            return;
+        }
+        Map<String, DownloadQueue.Item> existing = BiliParts.index(downloads.items());
+        List<DownloadQueue.Item> saved = new ArrayList<>();
+        for (int i = 0; i < selected.length; i++) {
+            DownloadQueue.Item item = existing.get(parts.key(i));
+            if (selected[i] && item != null && item.state == DownloadQueue.State.DONE) saved.add(item);
+        }
+        checkingParts = true;
+        downloads.checkFiles(saved, missing -> {
+            checkingParts = false;
+            if (destroyed || isFinishing() || result != resultState.current() || parseTask != null) return;
+            Map<String, DownloadQueue.Item> current = saved.isEmpty() ? existing : BiliParts.index(downloads.items());
+            for (DownloadQueue.Item item : missing) current.remove(item.partKey, item);
+            int found = saved.size() - missing.size();
+            if (found == 0) {
+                enqueueParts(parts, selected, current, false);
+                return;
             }
+            partsDialog = new Sheet(this, getString(R.string.parts_saved, found))
+                    .action(R.string.parts_skip, () -> enqueueParts(parts, selected, current, false))
+                    .action(R.string.parts_copy, () -> enqueueParts(parts, selected, current, true)).open();
         });
     }
 
-    private void finishDownload() {
-        downloadRunning = false;
-        downloadTask = null;
-        input.setEnabled(true);
-        parseProgressPanel.setVisibility(View.GONE);
-        setInputActionsEnabled(true);
+    private void enqueueParts(BiliParts parts, boolean[] selected, Map<String, DownloadQueue.Item> existing,
+                              boolean copy) {
+        if (resultState.current() == null || resultState.current().parts != parts || parseTask != null) return;
+        List<DownloadQueue.Item> tasks = parts.selected(selected, existing, copy);
+        String key = parts.key(parts.current);
+        if (selected[parts.current]) {
+            videoTask = existing.get(key);
+            for (DownloadQueue.Item item : tasks) if (key.equals(item.partKey)) videoTask = item;
+        }
+        if (!tasks.isEmpty()) Downloads.get(this).enqueue(this, tasks);
+        renderDownloads();
+        int count = BiliParts.count(selected);
+        Notice.show(this, getString(R.string.parts_queued, tasks.size(), count - tasks.size()));
+    }
+
+    private void renderDownloads() {
+        if (resultState.current() == null || parseTask != null || (videoTask == null && coverDownloadTask == null)) return;
+        boolean videoActive = videoTask != null && videoTask.active();
+        boolean coverActive = coverDownloadTask != null && coverDownloadTask.active();
         enableDownloads();
+        if (videoActive) downloadButton.setEnabled(false);
+        if (coverActive) coverDownloadButton.setEnabled(false);
+        int percent = videoActive && videoTask.progress != null ? videoTask.progress.percent() : -1;
+        downloadProgress.setVisibility(videoActive || coverActive ? View.VISIBLE : View.GONE);
+        downloadProgress.setIndeterminate(percent < 0);
+        if (percent >= 0) downloadProgress.setProgress(percent);
+        String info = videoTask == null ? "" : getString(R.string.kind_video) + " · " + DownloadText.status(this, videoTask);
+        if (coverDownloadTask != null) info += (info.isEmpty() ? "" : "\n") + getString(R.string.kind_cover) + " · " + DownloadText.status(this, coverDownloadTask);
+        downloadDetail.setText(info);
+        downloadDetail.setVisibility(View.VISIBLE);
     }
 
     private void enableDownloads() {
@@ -554,12 +762,14 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        batchPage.onRequestPermissionsResult(requestCode, grantResults);
         if (requestCode != REQUEST_STORAGE) return;
         if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             if (pendingCoverDownload) beginCoverDownload();
-            else beginDownload();
+            else beginDownload(pendingParts);
         } else toast(R.string.storage_permission_denied);
         pendingCoverDownload = false;
+        pendingParts = null;
     }
 
     private void openOriginal() {
@@ -677,7 +887,9 @@ public final class MainActivity extends Activity {
         previewCenterControl.setContentDescription(getString(description));
         int controlVisibility = previewState.controlsVisible() ? View.VISIBLE : View.GONE;
         previewCenterControl.setVisibility(controlVisibility);
-        previewBottomControls.setVisibility(controlVisibility);
+        boolean coverMode = previewState.mode() == PreviewState.Mode.COVER;
+        previewBottomControls.setVisibility(coverMode ? View.GONE : controlVisibility);
+        findViewById(R.id.duration).setVisibility(coverMode ? View.VISIBLE : View.GONE);
         previewBottomControl.setImageResource(icon);
         previewBottomControl.setContentDescription(getString(description));
         previewLoading.setVisibility(previewState.mode() == PreviewState.Mode.PREPARING
@@ -704,7 +916,7 @@ public final class MainActivity extends Activity {
 
     private void startCoverDownload() {
         VideoResult current = resultState.current();
-        if (current == null || downloadRunning || TextUtils.isEmpty(current.coverUrl)) return;
+        if (current == null || TextUtils.isEmpty(current.coverUrl)) return;
         if (Build.VERSION.SDK_INT <= 28
                 && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pendingCoverDownload = true;
@@ -718,37 +930,8 @@ public final class MainActivity extends Activity {
     private void beginCoverDownload() {
         VideoResult result = resultState.current();
         if (result == null || TextUtils.isEmpty(result.coverUrl)) return;
-        downloadRunning = true;
-        input.setEnabled(false);
-        setInputActionsEnabled(false);
-        downloadButton.setEnabled(false);
-        coverDownloadButton.setEnabled(false);
-        downloadProgress.setVisibility(View.GONE);
-        downloadDetail.setText(R.string.cover_download_running);
-        downloadDetail.setVisibility(View.VISIBLE);
-        status.setTextColor(getColor(R.color.text_secondary));
-        status.setText(R.string.cover_download_running);
-        downloadTask = executor.submit(() -> {
-            try {
-                VideoDownloader.DownloadedFile saved = VideoDownloader.downloadCover(getApplicationContext(), result);
-                handler.post(() -> {
-                    if (destroyed) return;
-                    finishDownload();
-                    status.setTextColor(getColor(R.color.accent));
-                    status.setText(R.string.download_complete);
-                    downloadDetail.setText(getString(R.string.download_saved_path, saved.displayPath));
-                });
-            } catch (Exception exception) {
-                String message = exception.getMessage();
-                handler.post(() -> {
-                    if (destroyed) return;
-                    finishDownload();
-                    status.setTextColor(getColor(R.color.error));
-                    status.setText(TextUtils.isEmpty(message) ? getString(R.string.cover_download_failed) : message);
-                    downloadDetail.setText(TextUtils.isEmpty(message) ? getString(R.string.cover_download_failed) : message);
-                });
-            }
-        });
+        coverDownloadTask = DownloadQueue.Item.video(result, true);
+        Downloads.get(this).enqueue(this, Collections.singletonList(coverDownloadTask));
     }
 
     private void loadCover(VideoResult result) {
@@ -757,12 +940,13 @@ public final class MainActivity extends Activity {
         coverTask = coverExecutor.submit(() -> {
             try {
                 Bitmap bitmap = new CoverLoader(DouyinRuntimeHeaders::forRequest)
-                        .load(result, MainActivity::decodeCover);
+                        .load(result, bytes -> CoverBitmap.decode(bytes, 1600));
                 handler.post(() -> {
                     if (destroyed || resultState.current() != result) {
                         bitmap.recycle();
                         return;
                     }
+                    Thumbnails.remember(result, bitmap);
                     cover.setImageBitmap(bitmap);
                     updatePreviewAspect(bitmap.getWidth(), bitmap.getHeight());
                     if (previewState.mode() == PreviewState.Mode.COVER
@@ -794,36 +978,54 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private static Bitmap decodeCover(byte[] bytes) throws IOException {
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("封面格式不支持");
-        options.inSampleSize = 1;
-        while (options.outWidth / options.inSampleSize > 1600
-                || options.outHeight / options.inSampleSize > 1600) options.inSampleSize *= 2;
-        options.inJustDecodeBounds = false;
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        if (bitmap == null) throw new IOException("封面格式不支持");
-        return bitmap;
-    }
-
     private TextView textView(int id) { return findViewById(id); }
 
     private String valueOr(String value, int fallback) {
         return TextUtils.isEmpty(value) ? getString(fallback) : value;
     }
 
-    private void toast(int message) { Toast.makeText(this, message, Toast.LENGTH_SHORT).show(); }
+    private void toast(int message) { Notice.show(this, message); }
+
+    // Keep the result in memory across a language change without putting media URLs into saved state.
+    private static final class Display {
+        final VideoResult result;
+        final DownloadQueue.Item video, cover;
+        Display(VideoResult result, DownloadQueue.Item video, DownloadQueue.Item cover) {
+            this.result = result;
+            this.video = video;
+            this.cover = cover;
+        }
+    }
+
+    @Override public Object onRetainNonConfigurationInstance() {
+        VideoResult current = resultState.current();
+        return current == null ? null : new Display(current, videoTask, coverDownloadTask);
+    }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
+        outState.putInt("active_page", tab);
+        outState.putBoolean("editing_link", input.getVisibility() == View.VISIBLE);
+        downloadsPage.save(outState);
+        batchPage.save(outState);
         outState.putString(SAVED_INPUT, input.getText().toString());
+        outState.putBooleanArray("pending_parts", pendingParts);
+        outState.putBoolean("pending_cover", pendingCoverDownload);
         if (announcement != null) announcement.saveState(outState);
         super.onSaveInstanceState(outState);
     }
 
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+        startTab();
+        Downloads.get(this).observe(downloadObserver);
+    }
+
     @Override protected void onStop() {
+        started = false;
+        stopTab();
+        Downloads.get(this).unobserve(downloadObserver);
         if (previewPrepared && previewState.mode() == PreviewState.Mode.PLAYING) {
             previewVideo.pause();
             previewState.pause();
@@ -834,12 +1036,14 @@ public final class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        batchPage.destroy();
+        settingsPage.destroy();
         if (errorDetailsDialog != null) errorDetailsDialog.dismiss();
+        if (partsDialog != null) partsDialog.dismiss();
         if (announcement != null) announcement.dismiss();
         destroyed = true;
         parseProgress.stop();
         cancelWork();
-        if (downloadTask != null) downloadTask.cancel(true);
         resetPreview();
         handler.removeCallbacksAndMessages(null);
         executor.shutdownNow();

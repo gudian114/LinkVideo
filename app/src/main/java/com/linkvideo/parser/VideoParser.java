@@ -32,9 +32,15 @@ public final class VideoParser {
     private static final Pattern DOUYIN_BODY_ID = Pattern.compile("(?:aweme_id|awemeId|itemId)[\\\"'=:\\s]+(\\d{15,20})|/(?:video|note)/(\\d{15,20})");
     private static final Pattern KUAISHOU_ID = Pattern.compile("/(?:short-video|photo|fw/long-video)/([^/?#]+)");
     private final HttpClient http;
+    private final BatchCache batchCache;
 
     public VideoParser() { this(new HttpFetcher()); }
-    VideoParser(HttpClient http) { this.http = http; }
+    VideoParser(HttpClient http) { this(http, null); }
+
+    VideoParser(HttpClient http, BatchCache batchCache) {
+        this.http = http;
+        this.batchCache = batchCache;
+    }
 
     public ParsedResult parse(String text) throws Exception {
         return parse(text, percent -> { });
@@ -43,7 +49,7 @@ public final class VideoParser {
     public ParsedResult parse(String text, ProgressListener progress) throws Exception {
         ParseDiagnostics diagnostics = new ParseDiagnostics(http);
         try {
-            return new VideoParser(diagnostics).parseInternal(text, progress);
+            return new VideoParser(diagnostics, batchCache).parseInternal(text, progress);
         } catch (CancellationException cancelled) { throw cancelled; }
         catch (InterruptedException cancelled) { throw cancellation(cancelled); }
         catch (Exception error) {
@@ -62,15 +68,21 @@ public final class VideoParser {
         LinkInput input = LinkInput.parse(text);
         checked.onProgress(10);
         ParsedResult result;
-        if ("哔哩哔哩".equals(input.platform)) result = parseBilibili(input.url, checked);
+        if ("哔哩哔哩".equals(input.platform)) result = parseBilibili(input.url, checked, null, false);
         else if ("抖音".equals(input.platform)) result = parseDouyin(input.url, checked);
         else if ("快手".equals(input.platform)) result = parseKuaishou(input.url, checked);
-        else throw new Exception("暂不支持该平台");
+        else throw new MediaError(MediaError.Code.BAD_LINK, "暂不支持该平台");
         checked.onProgress(100);
         return result;
     }
 
-    private VideoResult parseBilibili(String sourceUrl, ProgressListener progress) throws Exception {
+    VideoResult refreshBilibili(VideoResult original, boolean downloadOnly) throws Exception {
+        return parseBilibili(LinkInput.parse(original.sourceUrl).url, percent -> HttpFetcher.checkInterrupted(),
+                original.workId, downloadOnly);
+    }
+
+    private VideoResult parseBilibili(String sourceUrl, ProgressListener progress, String expected,
+                                       boolean downloadOnly) throws Exception {
         String resolved = sourceUrl;
         if (new URI(sourceUrl).getHost().equalsIgnoreCase("b23.tv")) {
             resolved = http.get(sourceUrl, headers("User-Agent", DESKTOP_UA)).finalUrl;
@@ -81,23 +93,59 @@ public final class VideoParser {
         String idQuery;
         if (bv.find()) idQuery = "bvid=" + bv.group();
         else if (av.find()) idQuery = "aid=" + av.group(1);
-        else throw new Exception("没有从哔哩哔哩链接中找到 BV 或 av 编号");
+        else throw new MediaError(MediaError.Code.BAD_LINK, "没有从哔哩哔哩链接中找到 BV 或 av 编号");
 
         String viewUrl = "https://api.bilibili.com/x/web-interface/view?" + idQuery;
         JSONObject view = requireData(http.get(viewUrl, headers("User-Agent", DESKTOP_UA)).body, "视频信息");
         progress.onProgress(50);
         int part = queryInt(resolved, "p", 1);
         JSONArray pages = view.optJSONArray("pages");
+        String id = firstNonEmpty(view.optString("bvid", ""), firstNonEmpty(view.optString("aid", ""), idQuery));
         long cid = view.optLong("cid", 0);
+        // A creator can reorder the pages while an item is waiting or paused.
+        if (expected != null && pages != null && pages.length() > 0) {
+            part = 0;
+            for (int i = 0; i < pages.length(); i++) {
+                JSONObject candidate = pages.optJSONObject(i);
+                if (candidate != null && expected.equals(id + ":" + candidate.optLong("cid", 0))) {
+                    part = i + 1;
+                    break;
+                }
+            }
+        }
         String partTitle = "";
+        double duration = view.optDouble("duration", 0);
         if (pages != null && pages.length() > 0) {
-            if (part < 1 || part > pages.length()) throw new Exception("链接指定的分P不存在");
+            if (part < 1 || part > pages.length()) throw new MediaError(MediaError.Code.CHANGED, "链接指定的分P不存在");
             JSONObject page = pages.optJSONObject(part - 1);
             cid = page == null ? 0 : page.optLong("cid", 0);
             partTitle = page == null ? "" : page.optString("part", "");
+            double seconds = page == null ? 0 : page.optDouble("duration", 0);
+            if (Double.isFinite(seconds) && seconds > 0) duration = seconds;
+            else if (pages.length() > 1) duration = 0;
         }
-        if (cid == 0) throw new Exception("平台没有返回视频分P标识");
-        String playUrl = "https://api.bilibili.com/x/player/playurl?" + idQuery + "&cid=" + cid + "&qn=32&fnval=16&fourk=0";
+        String workId = id + ":" + cid;
+        if (expected != null && !expected.equals(workId)) throw new MediaError(MediaError.Code.CHANGED, "原分 P 已变化");
+        if (cid <= 0) throw new MediaError(MediaError.Code.INCOMPLETE, "平台没有返回视频分P标识");
+        String pageUrl = resolved;
+        String query = idQuery + "&cid=" + cid;
+        String title = view.optString("title", "未命名视频");
+        BiliParts parts = expected == null && pages != null && pages.length() > 1
+                ? new BiliParts(id, title, pages, part) : null;
+        if (pages != null && pages.length() > 1 && !partTitle.isEmpty()) title += " · " + partTitle;
+        String selectedTitle = title;
+        double seconds = duration;
+        return (VideoResult) resolve("哔哩哔哩:" + workId,
+                () -> bilibiliMedia(pageUrl, query, view, workId, selectedTitle, seconds, progress, parts, downloadOnly));
+    }
+
+    private ParsedResult resolve(String key, java.util.concurrent.Callable<ParsedResult> action) throws Exception {
+        return batchCache == null ? action.call() : batchCache.resolve(key, action);
+    }
+
+    private VideoResult bilibiliMedia(String resolved, String query, JSONObject view, String workId,
+            String title, double duration, ProgressListener progress, BiliParts parts, boolean downloadOnly) throws Exception {
+        String playUrl = "https://api.bilibili.com/x/player/playurl?" + query + "&qn=32&fnval=16&fourk=0";
         JSONObject play = requireData(http.get(playUrl, headers("User-Agent", DESKTOP_UA, "Referer", resolved)).body, "播放地址");
         progress.onProgress(75);
         Map<String, String> mediaHeaders = headers("Referer", resolved, "User-Agent", DESKTOP_UA);
@@ -121,10 +169,10 @@ public final class VideoParser {
             }
             if (durl.length() > 1) note = "平台返回多个视频片段；下载阶段需要按顺序合并。";
         }
-        if (dash != null && !streams.isEmpty()) {
+        if (!downloadOnly && dash != null && !streams.isEmpty()) {
             progress.onProgress(85);
             try {
-                String previewUrl = "https://api.bilibili.com/x/player/playurl?" + idQuery + "&cid=" + cid
+                String previewUrl = "https://api.bilibili.com/x/player/playurl?" + query
                         + "&qn=16&fnval=0&fourk=0&platform=html5";
                 JSONObject preview = requireData(http.get(previewUrl,
                         headers("User-Agent", DESKTOP_UA, "Referer", resolved)).body, "预览地址");
@@ -141,10 +189,13 @@ public final class VideoParser {
         requireStreams(streams, "哔哩哔哩");
         progress.onProgress(90);
         JSONObject owner = view.optJSONObject("owner");
-        String title = view.optString("title", "未命名视频");
-        if (pages != null && pages.length() > 1 && !partTitle.isEmpty()) title += " · " + partTitle;
         return new VideoResult("哔哩哔哩", title, owner == null ? "" : owner.optString("name", ""),
-                https(view.optString("pic", "")), resolved, note, view.optDouble("duration", 0), streams);
+                bilibiliCovers(view.optString("pic", "")), resolved, note, duration, streams, workId, parts);
+    }
+
+    private static List<String> bilibiliCovers(String url) {
+        String cover = https(url.replaceFirst("(?i)^http://(?=i[0-9]+\\.hdslb\\.com/)", "https://"));
+        return cover.isEmpty() ? java.util.Collections.emptyList() : java.util.Collections.singletonList(cover);
     }
 
     private ParsedResult parseDouyin(String sourceUrl, ProgressListener progress) throws Exception {
@@ -156,8 +207,14 @@ public final class VideoParser {
         String resolved = initial.finalUrl;
         String videoId = douyinId(resolved, initial.body);
         if (videoId == null || !videoId.matches("\\d+")) {
-            throw new Exception("抖音短链已跳转到首页，链接可能失效或平台要求验证；请从原视频重新复制分享链接");
+            throw new MediaError(MediaError.Code.VERIFY, "抖音短链已跳转到首页，链接可能失效或平台要求验证；请从原视频重新复制分享链接");
         }
+        return resolve("抖音:" + videoId, () -> douyinMedia(initial, videoId, timing, progress));
+    }
+
+    private ParsedResult douyinMedia(HttpFetcher.Response initial, String videoId, DouyinTiming timing,
+            ProgressListener progress) throws Exception {
+        String resolved = initial.finalUrl;
         JSONObject item = findDouyinInPage(initial.body, videoId);
         String shareUrl = resolved;
         String browserIdentityBefore = http.browserCookies("https://www.douyin.com/");
@@ -238,7 +295,7 @@ public final class VideoParser {
             catch (InterruptedException cancelled) { throw cancellation(cancelled); }
             catch (Exception error) { recordFailure("网页内核读取", error); throw error; }
         }
-        if (item == null) throw new Exception("抖音页面未返回公开作品数据，可能需要登录或验证");
+        if (item == null) throw new MediaError(MediaError.Code.VERIFY, "抖音页面未返回公开作品数据，可能需要登录或验证");
         progress.onProgress(90);
         Map<String, String> mediaHeaders = headers("Referer", shareUrl, "User-Agent", mediaUserAgent);
         JSONObject author = item.optJSONObject("author");
@@ -246,7 +303,7 @@ public final class VideoParser {
         if (!images.isEmpty()) {
             return new ImagePostResult("抖音", item.optString("desc", "未命名图文"),
                     author == null ? "" : author.optString("nickname", ""), resolved,
-                    "公开分享页图文解析结果；若图片地址过期，请重新解析。", images);
+                    "公开分享页图文解析结果；若图片地址过期，请重新解析。", images, videoId);
         }
 
         JSONObject video = item.optJSONObject("video");
@@ -265,7 +322,7 @@ public final class VideoParser {
         }
         return new VideoResult("抖音", item.optString("desc", "未命名视频"), author == null ? "" : author.optString("nickname", ""),
                 new ArrayList<>(covers), resolved,
-                "公开分享页解析结果；若媒体地址过期，请重新解析。", video == null ? 0 : video.optDouble("duration", 0) / 1000.0, streams);
+                "公开分享页解析结果；若媒体地址过期，请重新解析。", video == null ? 0 : video.optDouble("duration", 0) / 1000.0, streams, videoId);
     }
 
     private DouyinNativeResolver.Attempt fetchDouyinLegacy(String videoId, String shareUrl,
@@ -278,9 +335,7 @@ public final class VideoParser {
             JSONObject response = new JSONObject(body);
             if (response.optInt("status_code", -1) == 11110)
                 return DouyinNativeResolver.Attempt.of(DouyinRouteOutcome.STATUS_11110);
-            JSONObject item = findDouyinApiItem(body);
-            return item == null ? DouyinNativeResolver.Attempt.of(DouyinRouteOutcome.EMPTY)
-                    : DouyinNativeResolver.Attempt.success(item);
+            return DouyinNativeResolver.Attempt.fromItem(findDouyinApiItem(body));
         } catch (CancellationException cancelled) { throw cancelled; }
         catch (InterruptedException cancelled) { throw cancellation(cancelled); }
         catch (Exception error) {
@@ -297,9 +352,7 @@ public final class VideoParser {
             String body = http.get(url, headers("User-Agent", DESKTOP_UA,
                     "Accept", "application/json, text/plain, */*", "Referer", "https://www.douyin.com/video/" + videoId,
                     "X-Requested-With", "XMLHttpRequest", "Cookie", cookies), maxDurationMillis).body;
-            JSONObject item = findDouyinApiItem(body);
-            return item == null ? DouyinNativeResolver.Attempt.of(DouyinRouteOutcome.EMPTY)
-                    : DouyinNativeResolver.Attempt.success(item);
+            return DouyinNativeResolver.Attempt.fromItem(findDouyinApiItem(body));
         } catch (CancellationException cancelled) { throw cancelled; }
         catch (InterruptedException cancelled) { throw cancellation(cancelled); }
         catch (Exception error) {
@@ -320,8 +373,7 @@ public final class VideoParser {
             JSONObject response = new JSONObject(body);
             JSONObject item = response.optInt("status_code", -1) == 0
                     ? findDouyinItem(response, videoId) : null;
-            return item == null ? DouyinNativeResolver.Attempt.of(DouyinRouteOutcome.EMPTY)
-                    : DouyinNativeResolver.Attempt.success(item);
+            return DouyinNativeResolver.Attempt.fromItem(item);
         } catch (CancellationException cancelled) { throw cancelled; }
         catch (InterruptedException cancelled) { throw cancellation(cancelled); }
         catch (Exception error) {
@@ -451,7 +503,7 @@ public final class VideoParser {
         progress.onProgress(30);
         Matcher id = KUAISHOU_ID.matcher(page.finalUrl);
         String photoId = id.find() ? id.group(1) : queryValue(page.finalUrl, "photoId");
-        if (photoId == null || photoId.isEmpty()) throw new Exception("没有从快手链接中找到作品编号");
+        if (photoId == null || photoId.isEmpty()) throw new MediaError(MediaError.Code.BAD_LINK, "没有从快手链接中找到作品编号");
         JSONObject root;
         boolean initState = false;
         try {
@@ -461,11 +513,18 @@ public final class VideoParser {
                 root = assignmentJson(page.body, "window.INIT_STATE");
                 initState = true;
             } catch (Exception ignored) {
-                throw new Exception("快手页面没有返回媒体地址，可能需要网页验证");
+                throw new MediaError(MediaError.Code.VERIFY, "快手页面没有返回媒体地址，可能需要网页验证");
             }
         }
+        boolean useInit = initState;
+        JSONObject data = root;
+        return resolve("快手:" + photoId, () -> kuaishouMedia(page, photoId, data, useInit, progress));
+    }
+
+    private ParsedResult kuaishouMedia(HttpFetcher.Response page, String photoId, JSONObject root,
+            boolean initState, ProgressListener progress) throws Exception {
         JSONObject photo = initState ? findKuaishouInitPhoto(root, photoId) : findVisionPhoto(root, photoId);
-        if (photo == null) throw new Exception("快手页面没有返回媒体地址，可能需要网页验证");
+        if (photo == null) throw new MediaError(MediaError.Code.VERIFY, "快手页面没有返回媒体地址，可能需要网页验证");
         progress.onProgress(60);
         Map<String, String> mediaHeaders = headers("Referer", page.finalUrl, "User-Agent", MOBILE_UA);
         String author = firstNonEmpty(photo.optString("userName", ""), photo.optString("user_name", ""));
@@ -473,7 +532,7 @@ public final class VideoParser {
         progress.onProgress(90);
         if (!images.isEmpty()) {
             return new ImagePostResult("快手", firstNonEmpty(photo.optString("caption", ""), "未命名图文"),
-                    author, page.finalUrl, "公开分享页图文解析结果；若图片地址过期，请重新解析。", images);
+                    author, page.finalUrl, "公开分享页图文解析结果；若图片地址过期，请重新解析。", images, photoId);
         }
         List<MediaStream> streams = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
@@ -491,7 +550,7 @@ public final class VideoParser {
         if (initState && duration > 10_000) duration /= 1000.0;
         return new VideoResult("快手", firstNonEmpty(photo.optString("caption", ""), "未命名视频"), author,
                 new ArrayList<>(covers), page.finalUrl, "公开页面解析结果；若媒体地址过期，请重新解析。",
-                duration, streams);
+                duration, streams, photoId);
     }
 
     private static JSONObject requireData(String body, String label) throws Exception {
@@ -510,7 +569,7 @@ public final class VideoParser {
             String url = https(firstNonEmpty(format.optString("baseUrl", ""), format.optString("base_url", "")));
             if (url.isEmpty()) continue;
             String label = kind.equals("video") ? format.optInt("width") + "×" + format.optInt("height") + " 画面" : "音频 " + format.optInt("bandwidth") / 1000 + " kbps";
-            out.add(new MediaStream(url, label, kind, format.optString("mimeType", ""),
+            out.add(new MediaStream(url, label, kind, format.optString("mimeType", format.optString("mime_type", "")),
                     format.optString("codecs", ""), headers));
         }
     }
@@ -841,7 +900,7 @@ public final class VideoParser {
     }
 
     private static void requireStreams(List<MediaStream> streams, String platform) throws Exception {
-        if (streams.isEmpty()) throw new Exception(platform + "页面没有返回媒体地址，可能需要登录、网页验证或该作品并非视频");
+        if (streams.isEmpty()) throw new MediaError(MediaError.Code.VERIFY, platform + "页面没有返回媒体地址，可能需要登录、网页验证或该作品并非视频");
     }
 
     private static int queryInt(String url, String key, int fallback) {

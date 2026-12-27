@@ -35,4 +35,21 @@ public class ImageFormatTest {
         assertThrows(IOException.class, () -> ImageFormat.detect("text/html",
                 "https://img.example/fake.jpg", "<html>verify</html>".getBytes(UTF_8)));
     }
+
+    @Test public void coversAcceptPngParametersAndWebp() throws Exception {
+        byte[] bytes = {1, 2, 3};
+        ImageFormat png = ImageFormat.detect("image/png; charset=binary", "", bytes);
+        assertEquals("image/png", png.mimeType);
+        assertEquals(".png", png.extension);
+        ImageFormat webp = ImageFormat.detect("image/webp", "", bytes);
+        assertEquals("image/webp", webp.mimeType);
+        assertEquals(".webp", webp.extension);
+    }
+
+    @Test public void coversUseRealJpegBytesWhenContentTypeIsMissingOrUnknown() throws Exception {
+        byte[] jpeg = {(byte) 0xff, (byte) 0xd8, (byte) 0xff};
+        assertEquals(".jpg", ImageFormat.detect(null, "", jpeg).extension);
+        assertEquals("image/jpeg", ImageFormat.detect("application/octet-stream", "", jpeg).mimeType);
+        assertThrows(IOException.class, () -> ImageFormat.detect(null, "", new byte[]{1, 2}));
+    }
 }

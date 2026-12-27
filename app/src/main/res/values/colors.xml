@@ -1,14 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="page_background">#F3F5FA</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="text_primary">#192438</color>
-    <color name="text_secondary">#647087</color>
-    <color name="accent">#315AE8</color>
-    <color name="action_green">#2E9461</color>
-    <color name="action_red_background">#FDE2E2</color>
-    <color name="error">#B42318</color>
-    <color name="border">#DCE2ED</color>
-    <color name="image_placeholder">#E8ECF5</color>
+    <color name="page_background">#FFFFFF</color>
+    <color name="surface">#F1F5F6</color>
+    <color name="text_primary">#102027</color>
+    <color name="text_secondary">#465D66</color>
+    <color name="accent">#096767</color>
+    <color name="error">#AC3532</color>
+    <color name="border">#CEDBDA</color>
     <color name="viewer_background">#000000</color>
+    <color name="on_accent">#FFFFFF</color>
+    <color name="tint">#CEEEED</color>
+    <color name="field">#E6EDEF</color>
+    <color name="muted">#586F75</color>
+    <bool name="light_bars">true</bool>
+    <color name="button_disabled">#DFE6E8</color>
 </resources>

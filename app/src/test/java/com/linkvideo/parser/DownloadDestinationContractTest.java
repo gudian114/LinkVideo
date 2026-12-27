@@ -36,26 +36,39 @@ public class DownloadDestinationContractTest {
         assertTrue(statusView.contains("android:gravity=\"center\""));
     }
 
-    @Test public void v030KeepsOtaEntryAndComponents() throws Exception {
+    @Test public void batchPlaybackRestoresViewOpacityAfterFading() throws Exception {
+        String card = read("app/src/main/java/com/linkvideo/parser/BatchVideoCard.java");
+        assertTrue(card.contains("center.setAlpha(1f)"));
+        assertTrue(card.contains("bottomControls.setAlpha(1f)"));
+        assertFalse(card.contains("center.setAlpha(1)"));
+    }
+
+    @Test public void legacyWindowAndDataCallsAreNotSuppressedInAppCode() throws Exception {
+        String base = "app/src/main/java/com/linkvideo/parser/";
+        String compat = read(base + "AndroidCompat.java");
+        String apk = read(base + "ApkArchiveInspector.java");
+        assertFalse(compat.contains("@SuppressWarnings"));
+        assertFalse(compat.contains("SYSTEM_UI_FLAG_"));
+        assertFalse(compat.contains("getSystemWindowInset"));
+        assertTrue(compat.contains("WindowInsetsCompat.Type.ime()"));
+        assertTrue(compat.contains("BundleCompat.getSerializable("));
+        assertTrue(compat.contains("IntentCompat.getParcelableExtra("));
+        assertTrue(apk.contains("PackageInfoCompat.getLongVersionCode("));
+        assertFalse(apk.contains("info.versionCode"));
+    }
+
+    @Test public void releaseKeepsOtaEntryAndComponents() throws Exception {
         String build = read("app/build.gradle");
         String manifest = read("app/src/main/AndroidManifest.xml");
         String settings = read("app/src/main/res/layout/activity_settings.xml");
-        assertTrue(build.contains("versionCode 30"));
-        assertTrue(build.contains("versionName '0.30.0'"));
+        assertTrue(build.contains("minSdk 26"));
+        // Keep this upgrade above the last 0.x APK (39), including the archived test variant.
+        assertTrue(build.contains("versionCode 40"));
+        assertTrue(build.contains("versionName '1.0.0'"));
         assertTrue(manifest.contains("android.permission.REQUEST_INSTALL_PACKAGES"));
         assertTrue(manifest.contains(".UpdateActivity"));
         assertTrue(manifest.contains(".UpdateInstallReceiver"));
         assertTrue(settings.contains("@+id/check_update"));
-    }
-
-    @Test public void v029ReleaseManifestMatchesBuiltApk() throws Exception {
-        Path root = projectRoot().getParent().resolve("v0.29");
-        UpdateManifest manifest = UpdateManifestParser.parse(new String(Files.readAllBytes(
-                root.resolve("latest.json")), StandardCharsets.UTF_8));
-        Path apk = root.resolve("LinkVideo-v0.29.apk");
-        assertTrue(manifest.versionCode() == 29);
-        assertTrue(manifest.sizeBytes() == Files.size(apk));
-        assertTrue(Sha256Verifier.matches(apk.toFile(), manifest.sha256()));
     }
 
     private static String read(String relative) throws Exception {

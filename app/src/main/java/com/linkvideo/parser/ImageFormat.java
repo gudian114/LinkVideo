@@ -14,16 +14,16 @@ public final class ImageFormat {
     }
 
     public static ImageFormat detect(String contentType, String finalUrl, byte[] bytes) throws IOException {
-        if (bytes == null || bytes.length == 0) throw new IOException("图片内容为空");
+        if (bytes == null || bytes.length == 0) throw new MediaError(MediaError.Code.INCOMPLETE, "图片内容为空");
         ImageFormat signature = fromSignature(bytes);
         if (signature != null) return signature;
-        if (looksLikeHtml(bytes)) throw new IOException("平台返回的内容不是图片");
+        if (looksLikeHtml(bytes)) throw new MediaError(MediaError.Code.INCOMPLETE, "平台返回的内容不是图片");
         String mime = normalizeMime(contentType);
         ImageFormat typed = fromMime(mime);
         if (typed != null) return typed;
         ImageFormat path = fromPath(finalUrl);
         if (path != null && (mime.isEmpty() || "application/octet-stream".equals(mime))) return path;
-        throw new IOException("平台返回的图片格式不受支持");
+        throw new MediaError(MediaError.Code.INCOMPLETE, "平台返回的图片格式不受支持");
     }
 
     private static ImageFormat fromSignature(byte[] bytes) {
@@ -43,6 +43,7 @@ public final class ImageFormat {
         if ("image/jpeg".equals(mime) || "image/jpg".equals(mime)) return new ImageFormat("image/jpeg", ".jpg");
         if ("image/png".equals(mime)) return new ImageFormat(mime, ".png");
         if ("image/webp".equals(mime)) return new ImageFormat(mime, ".webp");
+        if ("image/avif".equals(mime)) return new ImageFormat("image/avif", ".avif");
         if ("image/gif".equals(mime)) return new ImageFormat(mime, ".gif");
         return null;
     }

@@ -10,7 +10,7 @@ import android.net.Uri;
 import android.os.ParcelFileDescriptor;
 
 import java.io.File;
-import java.io.FileOutputStream;
+import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -20,10 +20,8 @@ import java.net.URL;
 import java.nio.ByteBuffer;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.UUID;
 
 public final class VideoDownloader {
-    private static final long MAX_COVER_BYTES = 20L * 1024 * 1024;
     public interface Progress { void update(DownloadProgress progress); }
 
     public static final class DownloadedFile {
@@ -40,192 +38,121 @@ public final class VideoDownloader {
 
     private VideoDownloader() { }
 
-    public static DownloadedFile download(Context context, VideoResult result, Progress progress) throws Exception {
-        return MediaTransfer.download(result, video -> saveVideo(context, video, progress),
-                new VideoParser(), message -> update(progress, message, 0, 0));
-    }
-
-    private static DownloadedFile saveVideo(Context context, VideoResult result, Progress progress) throws Exception {
+    static DownloadedFile download(Context context, VideoResult result, Progress progress,
+            DownloadQueue.Item item, File directory) throws Exception {
         DownloadPlan plan = DownloadPlan.create(result);
+        File video = track(directory, "video", plan.video, DownloadPlan.profile(result, plan.video), progress, false);
+        File audio = null;
+        if (plan.requiresMux()) {
+            audio = track(directory, "audio", plan.audio, DownloadPlan.profile(result, plan.audio), progress, true);
+        }
+        update(progress, DownloadProgress.Stage.CHECK, 0, 0);
+        HttpFetcher.checkInterrupted();
         ContentResolver resolver = context.getContentResolver();
+        String folder = PublicDownloadStore.FOLDER_VIDEO;
+        if (item.partFolder != null) folder += "/" + item.partFolder;
         PublicDownloadStore.CreatedFile created = PublicDownloadStore.create(context,
-                PublicDownloadStore.FOLDER_VIDEO, ".mp4", "video/mp4", false);
-        if (created == null) throw new Exception("无法在系统下载目录中创建文件");
+                folder, ".mp4", "video/mp4", false, item.partName);
+        if (created == null) throw new MediaError(MediaError.Code.STORAGE, "无法在系统下载目录中创建文件");
         Uri output = created.uri;
         try {
             if (plan.requiresMux()) {
-                File video = downloadTemp(context, plan.video, progress, "正在下载 B站 H.264 画面…");
-                try {
-                    File audio = downloadTemp(context, plan.audio, progress, "正在下载 B站 AAC 音频…");
-                    try {
-                        update(progress, "正在封装 MP4，请保持应用在前台…", 0, 0);
-                        muxToMp4(resolver, output, video, audio);
-                    } finally {
-                        deleteQuietly(audio);
-                    }
-                } finally {
-                    deleteQuietly(video);
-                }
+                OutputStream discard = new OutputStream() {
+                    @Override public void write(int value) { }
+                    @Override public void write(byte[] bytes, int off, int size) { }
+                };
+                checkTrack(video, discard);
+                checkTrack(audio, discard);
+                update(progress, DownloadProgress.Stage.MERGE, 0, 0);
+                muxToMp4(resolver, output, video, audio);
             } else {
                 try (OutputStream target = resolver.openOutputStream(output, "w")) {
-                    if (target == null) throw new Exception("无法写入下载文件");
-                    download(plan.video, target, progress, "正在下载 MP4，请保持应用在前台…");
+                    if (target == null) throw new MediaError(MediaError.Code.STORAGE, "无法写入下载文件");
+                    checkTrack(video, target);
                 }
             }
             HttpFetcher.checkInterrupted();
             verifyVideo(context, output, plan.requiresMux());
-            HttpFetcher.checkInterrupted();
+            item.beginPublish();
             PublicDownloadStore.finish(resolver, output);
-            String displayName = PublicDownloadStore.queryDisplayName(
-                    resolver, output, created.requestedName);
-            return new DownloadedFile(output, displayName, created.folder);
+            return new DownloadedFile(output, PublicDownloadStore.queryDisplayName(
+                    resolver, output, created.requestedName), created.folder);
         } catch (Exception error) {
             resolver.delete(output, null, null);
             throw error;
         }
     }
 
-    public static DownloadedFile downloadCover(Context context, VideoResult result) throws Exception {
-        if (result == null || result.coverUrl == null || result.coverUrl.isEmpty()) {
-            throw new Exception("该视频没有可下载的封面");
+    private static void checkTrack(File track, OutputStream target) throws IOException {
+        try (InputStream input = new FileInputStream(track)) {
+            MediaTransfer.copy(input, target, track.length(), bytes -> { });
         }
-        URL current = checkedUrl(result.coverUrl);
-        for (int hop = 0; hop <= 5; hop++) {
+    }
+
+    private static File track(File directory, String name, MediaStream stream, String profile,
+                              Progress progress, boolean audio) throws Exception {
+        ResumeFile part = new ResumeFile(directory, name);
+        fetch(part, stream.url, stream.headers, profile, Long.MAX_VALUE, progress, audio);
+        return part.file;
+    }
+
+    static DownloadedFile downloadCover(Context context, VideoResult result, Progress progress,
+            DownloadQueue.Item item, File directory) throws Exception {
+        if (result.coverUrls.isEmpty()) throw new MediaError(MediaError.Code.INCOMPLETE, "该视频没有可下载的封面");
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put("User-Agent", "Mozilla/5.0 (Android) LinkVideo/1.0");
+        if (result.sourceUrl != null && !result.sourceUrl.isEmpty()) headers.put("Referer", result.sourceUrl);
+        return ImageDownloader.download(context, result.coverUrls, headers, progress, item, directory,
+                PublicDownloadStore.FOLDER_COVER);
+    }
+
+    static void fetch(ResumeFile part, String address, Map<String, String> headers, String profile,
+                      long limit, Progress progress, boolean audio) throws Exception {
+        HttpFetcher.checkInterrupted();
+        if (part.complete(profile)) return;
+        boolean resume = part.file.length() > 0;
+        DownloadProgress.Stage stage = audio
+                ? (resume ? DownloadProgress.Stage.RESUME_AUDIO : DownloadProgress.Stage.AUDIO)
+                : (resume ? DownloadProgress.Stage.RESUME : DownloadProgress.Stage.TRANSFER);
+        URL current = checkedUrl(address);
+        int redirects = 0;
+        while (true) {
+            HttpFetcher.checkInterrupted();
             HttpURLConnection connection = (HttpURLConnection) current.openConnection();
             connection.setInstanceFollowRedirects(false);
             connection.setConnectTimeout(15_000);
             connection.setReadTimeout(30_000);
-            Map<String, String> baseHeaders = new LinkedHashMap<>();
-            baseHeaders.put("Accept", "image/*");
-            baseHeaders.put("Accept-Encoding", "identity");
-            baseHeaders.put("User-Agent", "Mozilla/5.0 (Android) LinkVideo/1.0");
-            if (result.sourceUrl != null && !result.sourceUrl.isEmpty()) {
-                baseHeaders.put("Referer", result.sourceUrl);
-            }
-            for (Map.Entry<String, String> header : DouyinRuntimeHeaders.forRequest(
-                    current.toString(), baseHeaders).entrySet()) {
-                connection.setRequestProperty(header.getKey(), header.getValue());
-            }
             try {
+                for (Map.Entry<String, String> header : DouyinRuntimeHeaders.forRequest(
+                        current.toString(), headers).entrySet()) {
+                    connection.setRequestProperty(header.getKey(), header.getValue());
+                }
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                part.prepare(connection, profile);
                 int status = connection.getResponseCode();
                 if (status >= 300 && status < 400) {
                     String location = connection.getHeaderField("Location");
-                    if (location == null || hop == 5) throw new Exception("封面地址跳转失败");
+                    if (location == null || ++redirects > 5) throw new MediaError(MediaError.Code.NETWORK, "媒体地址跳转失败");
                     current = checkedUrl(new URL(current, location).toString());
                     continue;
                 }
-                if (status < 200 || status >= 300) {
-                    throw new Exception("视频封面下载失败（HTTP " + status + "）");
-                }
-                long size = connection.getContentLengthLong();
-                if (size > MAX_COVER_BYTES) throw new Exception("视频封面文件过大");
-                String mime = imageMime(connection.getContentType());
-                ContentResolver resolver = context.getContentResolver();
-                PublicDownloadStore.CreatedFile created = PublicDownloadStore.create(context,
-                        PublicDownloadStore.FOLDER_COVER, imageExtension(mime), mime, true);
-                if (created == null) throw new Exception("无法在系统下载目录中创建封面文件");
-                Uri output = created.uri;
-                try {
-                    try (InputStream input = connection.getInputStream();
-                            OutputStream target = resolver.openOutputStream(output, "w")) {
-                        if (target == null) throw new Exception("无法写入视频封面");
-                        byte[] buffer = new byte[32 * 1024];
-                        long written = 0;
-                        int count;
-                        while ((count = input.read(buffer)) != -1) {
-                            if (Thread.currentThread().isInterrupted()) throw new Exception("封面下载已取消");
-                            written += count;
-                            if (written > MAX_COVER_BYTES) throw new Exception("视频封面文件过大");
-                            target.write(buffer, 0, count);
-                        }
-                    }
-                    PublicDownloadStore.finish(resolver, output);
-                    String displayName = PublicDownloadStore.queryDisplayName(
-                            resolver, output, created.requestedName);
-                    return new DownloadedFile(output, displayName, created.folder);
-                } catch (Exception error) {
-                    resolver.delete(output, null, null);
-                    throw error;
-                }
-            } finally {
-                connection.disconnect();
-            }
-        }
-        throw new Exception("封面地址跳转次数过多");
-    }
-
-    private static String imageMime(String raw) throws Exception {
-        String mime = raw == null ? "" : raw.split(";", 2)[0].trim().toLowerCase(java.util.Locale.ROOT);
-        if ("image/jpg".equals(mime)) return "image/jpeg";
-        if ("image/jpeg".equals(mime) || "image/png".equals(mime) || "image/webp".equals(mime)
-                || "image/gif".equals(mime) || "image/avif".equals(mime)) return mime;
-        throw new Exception("平台返回的封面不是支持的图片格式");
-    }
-
-    private static String imageExtension(String mime) {
-        if ("image/png".equals(mime)) return ".png";
-        if ("image/webp".equals(mime)) return ".webp";
-        if ("image/gif".equals(mime)) return ".gif";
-        if ("image/avif".equals(mime)) return ".avif";
-        return ".jpg";
-    }
-
-    private static File downloadTemp(Context context, MediaStream stream, Progress progress,
-                                     String message) throws Exception {
-        File file = new File(context.getCacheDir(), "track-" + UUID.randomUUID() + ".m4s");
-        try (OutputStream output = new FileOutputStream(file)) {
-            download(stream, output, progress, message);
-        } catch (Exception error) {
-            deleteQuietly(file);
-            throw error;
-        }
-        return file;
-    }
-
-    private static void download(MediaStream stream, OutputStream output, Progress progress,
-                                 String message) throws Exception {
-        URL current = checkedUrl(stream.url);
-        for (int hop = 0; hop <= 5; hop++) {
-            if (Thread.currentThread().isInterrupted()) throw new Exception("下载已取消");
-            HttpURLConnection connection = (HttpURLConnection) current.openConnection();
-            connection.setInstanceFollowRedirects(false);
-            connection.setConnectTimeout(15_000);
-            connection.setReadTimeout(30_000);
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            for (Map.Entry<String, String> header : DouyinRuntimeHeaders.forRequest(
-                    current.toString(), stream.headers).entrySet()) {
-                connection.setRequestProperty(header.getKey(), header.getValue());
-            }
-            try {
-                int status = connection.getResponseCode();
-                if (status >= 300 && status < 400) {
-                    String location = connection.getHeaderField("Location");
-                    if (location == null || hop == 5) throw new Exception("媒体地址跳转失败");
-                    current = checkedUrl(new URL(current, location).toString());
-                    continue;
-                }
-                long total = MediaTransfer.length(status, connection.getContentLengthLong(),
-                        connection.getHeaderField("Content-Range"));
-                update(progress, message, 0, total);
-                try (InputStream input = connection.getInputStream()) {
-                    MediaTransfer.copy(input, output, total, bytes -> update(progress, message, bytes, total));
-                }
+                if (part.retryByBytes(connection, status)) continue;
+                part.read(connection, profile, limit, (bytes, total) -> update(progress, stage, bytes, total));
                 return;
             } finally {
                 connection.disconnect();
             }
         }
-        throw new Exception("媒体地址跳转次数过多");
     }
 
-    private static void update(Progress progress, String message, long downloaded, long total) {
-        if (progress != null) progress.update(new DownloadProgress(message, downloaded, total));
+    private static void update(Progress progress, DownloadProgress.Stage stage, long downloaded, long total) {
+        if (progress != null) progress.update(new DownloadProgress(stage, downloaded, total));
     }
 
     private static URL checkedUrl(String value) throws Exception {
         URI uri = new URI(value);
         if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null) {
-            throw new Exception("媒体地址不是安全的 HTTPS 地址");
+            throw new MediaError(MediaError.Code.BAD_LINK, "媒体地址不是安全的 HTTPS 地址");
         }
         return uri.toURL();
     }
@@ -235,10 +162,10 @@ public final class VideoDownloader {
         try {
             extractor.setDataSource(context, output, null);
             int video = findTrack(extractor, "video/");
-            if (video < 0) throw new IOException("下载文件缺少视频轨道");
+            if (video < 0) throw new MediaError(MediaError.Code.INCOMPLETE, "下载文件缺少视频轨道");
             extractor.selectTrack(video);
-            if (extractor.getSampleTime() < 0) throw new IOException("下载文件没有视频帧");
-            if (expectAudio && findTrack(extractor, "audio/") < 0) throw new IOException("封装结果缺少音频");
+            if (extractor.getSampleTime() < 0) throw new MediaError(MediaError.Code.INCOMPLETE, "下载文件没有视频帧");
+            if (expectAudio && findTrack(extractor, "audio/") < 0) throw new MediaError(MediaError.Code.INCOMPLETE, "封装结果缺少音频");
         } finally {
             extractor.release();
         }
@@ -255,9 +182,9 @@ public final class VideoDownloader {
             audioExtractor.setDataSource(audio.getAbsolutePath());
             int videoInput = findTrack(videoExtractor, "video/");
             int audioInput = findTrack(audioExtractor, "audio/");
-            if (videoInput < 0 || audioInput < 0) throw new Exception("下载的 B站轨道不是可识别的 MP4 媒体");
+            if (videoInput < 0 || audioInput < 0) throw new MediaError(MediaError.Code.INCOMPLETE, "下载的 B站轨道不是可识别的 MP4 媒体");
             descriptor = resolver.openFileDescriptor(output, "rw");
-            if (descriptor == null) throw new Exception("无法创建 MP4 文件");
+            if (descriptor == null) throw new MediaError(MediaError.Code.STORAGE, "无法创建 MP4 文件");
             muxer = new MediaMuxer(descriptor.getFileDescriptor(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
             int videoOutput = muxer.addTrack(videoExtractor.getTrackFormat(videoInput));
             int audioOutput = muxer.addTrack(audioExtractor.getTrackFormat(audioInput));
@@ -313,7 +240,4 @@ public final class VideoDownloader {
         extractor.unselectTrack(inputTrack);
     }
 
-    private static void deleteQuietly(File file) {
-        if (file != null && file.exists()) file.delete();
-    }
 }

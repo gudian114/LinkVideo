@@ -1,0 +1,4 @@
+<resources>
+    <integer name="announcement_version">1</integer>
+    <bool name="announcement_enabled">true</bool>
+</resources>

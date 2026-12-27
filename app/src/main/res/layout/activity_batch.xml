@@ -1,147 +1,41 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/batch_root"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:focusableInTouchMode="true"
-    android:orientation="vertical">
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="64dp"
-        android:background="@color/surface">
-        <ImageButton
-            android:id="@+id/batch_back"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
-            android:layout_gravity="start|center_vertical"
-            android:background="?android:attr/selectableItemBackgroundBorderless"
-            android:contentDescription="@string/back_description"
-            android:padding="14dp"
-            android:src="@drawable/ic_back" />
-        <LinearLayout
-            android:id="@+id/batch_normal_header"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginStart="56dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:gravity="center"
-                android:text="@string/batch_parse"
-                android:textColor="@color/text_primary"
-                android:textSize="18sp" />
-            <Button
-                android:id="@+id/batch_count"
-                style="@style/BatchToolbarButton"
-                android:layout_width="wrap_content"
-                android:layout_height="56dp"
-                android:minWidth="56dp"
-                android:paddingStart="8dp"
-                android:paddingEnd="8dp" />
-            <ImageButton
-                android:id="@+id/batch_settings"
-                android:layout_width="56dp"
-                android:layout_height="56dp"
-                android:background="?android:attr/selectableItemBackgroundBorderless"
-                android:contentDescription="@string/settings"
-                android:padding="16dp"
-                android:src="@drawable/ic_settings" />
-        </LinearLayout>
-        <LinearLayout
-            android:id="@+id/batch_selection_header"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:layout_marginStart="56dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:visibility="gone">
-            <Button
-                android:id="@+id/batch_delete_selected"
-                style="@style/BatchToolbarButton"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/batch_delete_selected" />
-            <Button
-                android:id="@+id/batch_select_all"
-                style="@style/BatchToolbarButton"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1.4"
-                android:text="@string/batch_select_all" />
-            <Button
-                android:id="@+id/batch_cancel_selection"
-                style="@style/BatchToolbarButton"
-                android:layout_width="0dp"
-                android:layout_height="match_parent"
-                android:layout_weight="1"
-                android:text="@string/batch_cancel_selection" />
-        </LinearLayout>
-    </FrameLayout>
-
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1">
-    <ScrollView
-        android:id="@+id/batch_scroll"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:clipToPadding="false"
-        android:fillViewport="true">
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="24dp"
-            android:paddingBottom="128dp">
-            <LinearLayout
-                android:id="@+id/batch_entries"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical" />
-            <Button
-                android:id="@+id/batch_parse_all_button"
-                style="@style/InputBlueButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/batch_parse_all" />
-            <Button
-                android:id="@+id/batch_download_all_button"
-                style="@style/InputGreenButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/batch_download_all" />
-            <Button
-                android:id="@+id/batch_clear_all_button"
-                style="@style/InputRedButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="@string/batch_clear_all" />
-            <TextView
-                android:id="@+id/batch_status"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:accessibilityLiveRegion="polite"
-                android:gravity="center"
-                android:text="@string/ready"
-                android:textColor="@color/text_secondary"
-                android:textSize="14sp" />
+<!-- The deck translates this whole page, including the selection bar, as one child. -->
+<FrameLayout xmlns:tools="http://schemas.android.com/tools" tools:ignore="MergeRootFrame"
+    xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/batch_root" android:layout_width="match_parent" android:layout_height="match_parent">
+    <ScrollView android:id="@+id/batch_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" android:scrollbars="none" android:fillViewport="true">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingTop="12dp" android:paddingBottom="98dp" android:focusableInTouchMode="true">
+            <LinearLayout android:id="@+id/batch_normal_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginBottom="12dp">
+                <TextView android:id="@+id/batch_title" style="@style/PageTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:layout_marginBottom="0dp" android:text="@string/batch_parse" />
+                <Button style="@style/ActionText" android:id="@+id/batch_count" android:minWidth="60dp" android:textSize="16sp" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/batch_entries" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+            <LinearLayout android:id="@+id/batch_actions" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content">
+                    <Button android:id="@+id/batch_clear_all_button" style="@style/ActionText" android:text="@string/batch_clear_all" android:textColor="@color/text_secondary" />
+                    <Space android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" />
+                    <Button android:id="@+id/batch_add" style="@style/ActionText" android:text="@string/batch_add" android:drawableStart="@drawable/ic_lv_plus" />
+                </LinearLayout>
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:baselineAligned="false">
+                    <com.linkvideo.parser.IconButton android:id="@+id/batch_download_all_button" android:drawableStart="@drawable/ic_lv_download" style="@style/Secondary" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/batch_download_all" android:layout_marginEnd="8dp" />
+                    <Button android:id="@+id/batch_parse_all_button" style="@style/Primary" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/batch_parse_all" />
+                </LinearLayout>
+            </LinearLayout>
+            <TextView android:id="@+id/batch_status" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:padding="10dp" android:textColor="@color/text_secondary" android:accessibilityLiveRegion="polite" />
         </LinearLayout>
     </ScrollView>
+    <LinearLayout android:id="@+id/batch_selection_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_gravity="bottom" android:visibility="gone"
+        android:layout_margin="10dp" android:padding="5dp" android:background="@drawable/toolbar_background">
+        <Button android:id="@+id/batch_select_all" style="@style/QueueButton" android:text="@string/batch_select_all" />
+        <Button android:id="@+id/batch_download_selected" style="@style/QueueButton" android:text="@string/batch_download_all" />
+        <Button android:id="@+id/batch_delete_selected" style="@style/QueueButton" android:text="@string/batch_delete_selected" android:textColor="@color/error" />
+        <!-- Exit selection at the trailing end of the toolbar, as in the HTML preview. -->
+        <Button tools:ignore="ButtonOrder" android:id="@+id/batch_cancel_selection" style="@style/QueueButton" android:text="@string/batch_cancel_selection" />
+    </LinearLayout>
     <LinearLayout
         android:layout_width="48dp"
         android:layout_height="wrap_content"
         android:layout_gravity="end|bottom"
         android:layout_marginEnd="10dp"
-        android:layout_marginBottom="16dp"
+        android:layout_marginBottom="94dp"
         android:orientation="vertical">
         <ImageButton
             android:id="@+id/batch_to_top"
@@ -166,5 +60,4 @@
             android:src="@drawable/ic_jump_down"
             android:visibility="invisible" />
     </LinearLayout>
-    </FrameLayout>
-</LinearLayout>
+</FrameLayout>

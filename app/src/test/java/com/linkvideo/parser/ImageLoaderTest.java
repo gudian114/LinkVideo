@@ -21,6 +21,17 @@ import static org.junit.Assert.assertTrue;
 public class ImageLoaderTest {
     private static final byte[] JPEG = {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 1};
 
+    @Test public void imageDownloadReportsSizeBeforeAndAfterCopy() throws Exception {
+        Network network = new Network();
+        String url = "https://img.example/progress.jpg";
+        network.reply(url, 200, "image/jpeg", JPEG);
+        java.util.List<DownloadProgress> progress = new java.util.ArrayList<>();
+        network.loader().load(resource(url), progress::add);
+        assertEquals(0, progress.get(0).downloadedBytes);
+        assertEquals(JPEG.length, progress.get(0).totalBytes);
+        assertEquals(100, progress.get(progress.size() - 1).percent());
+    }
+
     @Test public void fallsBackAfterForbiddenAndAppliesOnlySerializableResourceHeaders() throws Exception {
         Network network = new Network();
         network.reply("https://img.example/first.jpg", 403, "text/plain", "denied".getBytes(UTF_8));

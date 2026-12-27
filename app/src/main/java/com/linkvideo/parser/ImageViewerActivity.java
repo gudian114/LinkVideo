@@ -1,11 +1,9 @@
 package com.linkvideo.parser;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -16,11 +14,10 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.IOException;
-import java.io.Serializable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public final class ImageViewerActivity extends Activity {
+public final class ImageViewerActivity extends LocalizedActivity {
     private static final String EXTRA_IMAGE = "image_resource";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -35,7 +32,8 @@ public final class ImageViewerActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_image_viewer);
-        ImageResource image = serializableExtra(getIntent(), EXTRA_IMAGE, ImageResource.class);
+        findViewById(R.id.viewer_back).setOnClickListener(v -> finish());
+        ImageResource image = AndroidCompat.serializableExtra(getIntent(), EXTRA_IMAGE, ImageResource.class);
         if (image == null) {
             finish();
             return;
@@ -77,13 +75,6 @@ public final class ImageViewerActivity extends Activity {
         options.inSampleSize = sample;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-    }
-
-    private static <T extends Serializable> T serializableExtra(Intent intent, String key, Class<T> type) {
-        if (intent == null) return null;
-        if (Build.VERSION.SDK_INT >= 33) return intent.getSerializableExtra(key, type);
-        Serializable value = intent.getSerializableExtra(key);
-        return type.isInstance(value) ? type.cast(value) : null;
     }
 
     @Override protected void onDestroy() {

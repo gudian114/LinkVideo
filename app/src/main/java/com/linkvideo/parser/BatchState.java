@@ -16,11 +16,13 @@ final class BatchState implements Serializable {
         String input = "";
         private String parsedInput;
         ParsedResult result;
+        String videoTaskId, coverTaskId;
         String downloadPath = "";
         boolean selected;
         String editedCaption;
         String coverDownloadPath = "";
         boolean parseFailed;
+        boolean skipDuplicate;
 
         String caption() { return editedCaption != null ? editedCaption : result == null ? "" : result.title(); }
 
@@ -31,17 +33,19 @@ final class BatchState implements Serializable {
 
         void acceptVideo(VideoResult video) {
             clearResult();
-            result = video;
+            result = video.parts == null ? video : video.withParts(new BiliParts(video.parts));
             parsedInput = input;
         }
 
         void clearResult() {
             result = null;
             parsedInput = null;
+            videoTaskId = coverTaskId = null;
             downloadPath = "";
             coverDownloadPath = "";
             editedCaption = null;
             parseFailed = false;
+            skipDuplicate = false;
         }
     }
 
@@ -64,8 +68,12 @@ final class BatchState implements Serializable {
     int size() { return entries.size(); }
     Entry entry(int index) { return entries.get(index); }
 
-    int next(int index) {
-        return next(index, false);
+    boolean canAppend() { return entries.size() < LIMIT; }
+
+    boolean append() {
+        if (!canAppend()) return false;
+        entries.add(new Entry());
+        return true;
     }
 
     int next(int index, boolean skipPreviews) {
@@ -74,9 +82,7 @@ final class BatchState implements Serializable {
             Entry entry = entries.get(candidate);
             if (!skipPreviews || !entry.currentVideo()) return candidate;
         }
-        if (entries.size() == LIMIT) return -1;
-        entries.add(new Entry());
-        return entries.size() - 1;
+        return append() ? entries.size() - 1 : -1;
     }
 
     List<Integer> parseTargets() {
@@ -88,10 +94,20 @@ final class BatchState implements Serializable {
     }
 
     List<List<Integer>> similarLinks(List<Integer> targets) {
+        return groups(targets, false);
+    }
+
+    List<List<Integer>> resolvedDuplicates(List<Integer> targets) {
+        return groups(targets, true);
+    }
+
+    private List<List<Integer>> groups(List<Integer> targets, boolean resolved) {
         Map<String, List<Integer>> matching = new LinkedHashMap<>();
         for (int i = 0; i < entries.size(); i++) {
             String link;
-            try { link = LinkInput.parse(entries.get(i).input).url; }
+            Entry entry = entries.get(i);
+            if (resolved && !entry.currentVideo()) continue;
+            try { link = resolved ? WorkIdentity.key(entry.result) : WorkIdentity.link(entry.input); }
             catch (Exception ignored) { continue; }
             List<Integer> group = matching.get(link);
             if (group == null) {
@@ -158,11 +174,16 @@ final class BatchState implements Serializable {
         for (int i = 0; i < entries.size(); i++) setSelected(i, value);
     }
 
-    List<Integer> downloadTargets() {
+    List<Integer> downloadTargets(boolean smart) {
         List<Integer> targets = new ArrayList<>();
         for (int i = 0; i < entries.size(); i++) {
             Entry entry = entries.get(i);
-            if (entry.currentVideo() && (!selecting || (selectVideos && entry.selected))) targets.add(i);
+            if (!entry.currentVideo() || selecting && (!selectVideos || !entry.selected)) continue;
+            if (smart && entry.skipDuplicate) {
+                String key = WorkIdentity.key(entry.result);
+                if (targets.stream().anyMatch(index -> key.equals(WorkIdentity.key(entries.get(index).result)))) continue;
+            }
+            targets.add(i);
         }
         return targets;
     }

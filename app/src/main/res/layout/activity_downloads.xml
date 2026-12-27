@@ -1,0 +1,54 @@
+<LinearLayout xmlns:tools="http://schemas.android.com/tools"
+    xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/downloads_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingTop="12dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:layout_marginBottom="12dp">
+        <TextView android:id="@+id/downloads_heading" style="@style/PageTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/downloads_title" android:layout_marginBottom="0dp" />
+        <Button android:id="@+id/queue_select" style="@style/ActionText" android:text="@string/queue_select" android:minWidth="56dp" android:textSize="16sp" />
+        <ImageButton android:id="@+id/queue_menu" android:layout_width="48dp" android:layout_height="48dp"
+            android:src="@drawable/ic_lv_ellipsis" android:contentDescription="@string/more_actions"
+            android:background="@drawable/row_feedback" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="5dp" android:background="@drawable/card_background">
+        <Button android:id="@+id/queue_active" style="@style/QueueButton" android:text="@string/queue_active" />
+        <Button android:id="@+id/queue_done" style="@style/QueueButton" android:text="@string/queue_done" />
+        <Button android:id="@+id/queue_failed" style="@style/QueueButton" android:text="@string/queue_failed" />
+    </LinearLayout>
+    <TextView
+        android:id="@+id/queue_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:padding="10dp"
+        android:text="@string/queue_restart_hint"
+        android:textColor="@color/text_secondary"
+        android:textSize="13sp" />
+    <TextView
+        android:id="@+id/queue_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:textColor="@color/text_secondary"
+        android:textSize="16sp" />
+    <ListView
+        android:id="@+id/queue_list"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:divider="@android:color/transparent"
+        android:dividerHeight="12dp"
+        android:overScrollMode="never" android:scrollbars="none" android:paddingBottom="96dp" android:paddingTop="10dp" />
+    <LinearLayout
+        android:id="@+id/queue_tools"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/toolbar_background" android:layout_marginVertical="8dp"
+        android:padding="4dp">
+        <Button android:id="@+id/queue_all" style="@style/QueueButton" />
+        <Button android:id="@+id/queue_first" style="@style/QueueButton" />
+        <Button android:id="@+id/queue_second" style="@style/QueueButton" />
+        <Button android:id="@+id/queue_cancel" style="@style/QueueButton" android:textColor="@color/error" />
+        <!-- Exit selection at the trailing end of the toolbar, as in the HTML preview. -->
+        <Button tools:ignore="ButtonOrder" android:id="@+id/queue_exit_selection" style="@style/QueueButton" android:text="@string/batch_cancel_selection" />
+    </LinearLayout>
+</LinearLayout>

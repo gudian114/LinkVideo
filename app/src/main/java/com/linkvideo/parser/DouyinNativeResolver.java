@@ -20,6 +20,10 @@ final class DouyinNativeResolver {
             this.item = item;
         }
 
+        static Attempt fromItem(JSONObject item) {
+            return item == null ? of(DouyinRouteOutcome.EMPTY) : success(item);
+        }
+
         static Attempt success(JSONObject item) {
             if (item == null) throw new IllegalArgumentException("item");
             return new Attempt(DouyinRouteOutcome.SUCCESS, item);

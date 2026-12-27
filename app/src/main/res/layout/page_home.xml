@@ -1,0 +1,79 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/home_scroll" android:layout_width="match_parent" android:layout_height="match_parent" android:overScrollMode="never" android:scrollbars="none" android:fillViewport="true">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="10dp" android:paddingTop="12dp" android:paddingBottom="98dp" android:focusableInTouchMode="true">
+        <TextView style="@style/PageTitle" android:text="@string/brand" android:textSize="36sp" android:layout_marginBottom="0dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/page_subtitle" android:layout_marginStart="8dp"
+            android:textSize="15sp" android:textColor="@color/text_secondary" android:layout_marginBottom="20dp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:background="@drawable/card_background" android:paddingHorizontal="13dp" android:paddingBottom="14dp" android:paddingTop="6dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/source_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/input_label"
+                    android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold"
+                    android:drawableStart="@drawable/ic_lv_link2" android:drawablePadding="9dp" android:gravity="center_vertical" />
+                <Button android:id="@+id/change_link" style="@style/ActionText" android:text="@string/replace_link" android:visibility="gone" />
+                <Button android:id="@+id/clear_button" android:textColor="@color/text_secondary" style="@style/ActionText" android:text="@string/clear_link" />
+            </LinearLayout>
+            <EditText android:id="@+id/input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/input_background"
+                android:gravity="top|start"
+                android:hint="@string/source_hint"
+                android:importantForAutofill="no"
+                android:inputType="textMultiLine|textNoSuggestions"
+                android:maxLength="16000"
+                android:maxLines="8"
+                android:minHeight="182dp"
+                android:padding="14dp"
+                android:saveEnabled="false"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_secondary"
+                android:textSize="15sp" />
+            <LinearLayout android:id="@+id/input_actions" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:baselineAligned="false">
+                <com.linkvideo.parser.IconButton android:id="@+id/paste_button" style="@style/Secondary" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/paste"
+                    android:drawableStart="@drawable/ic_lv_clipboard" android:layout_marginEnd="8dp" />
+                <Button android:id="@+id/parse_button" style="@style/Primary" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="@string/start_parse" />
+            </LinearLayout>
+            <TextView android:id="@+id/source_summary" android:textSize="16sp" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_secondary"
+                android:maxLines="2" android:ellipsize="end" android:visibility="gone" />
+            <View android:id="@+id/summary_line" android:layout_width="match_parent" android:layout_height="1dp"
+                android:layout_marginTop="9dp" android:background="@color/border" android:visibility="gone" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+                <TextView android:id="@+id/status" android:gravity="center_vertical" android:drawablePadding="6dp" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textSize="14sp" android:accessibilityLiveRegion="polite"
+                    android:textColor="@color/text_secondary" android:visibility="gone" />
+                <Button android:id="@+id/reparse_button" android:textColor="@color/text_secondary" android:drawableTint="@color/text_secondary" style="@style/ActionText" android:drawableStart="@drawable/ic_lv_rotate_cw"
+                    android:text="@string/reparse" android:visibility="gone" />
+                <Button android:id="@+id/parse_error_details" style="@style/ActionText" android:text="@string/view_error_details" android:visibility="gone" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/parse_progress_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <ProgressBar
+                android:id="@+id/progress"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="8dp"
+                android:layout_weight="1"
+                android:indeterminate="false"
+                android:max="100"
+                android:progress="0"
+                android:progressTint="@color/accent" />
+            <TextView
+                android:id="@+id/parse_percent"
+                android:layout_width="56dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:gravity="end"
+                android:textColor="@color/accent"
+                android:textSize="13sp" />
+        </LinearLayout>
+        </LinearLayout>
+        <TextView android:id="@+id/home_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/footer"
+            android:textColor="@color/text_secondary" android:textSize="14sp" android:layout_marginHorizontal="8dp"
+            android:layout_marginTop="18dp" android:drawableTint="@color/text_secondary" android:drawableStart="@drawable/ic_lv_info" android:drawablePadding="10dp" />
+        <include layout="@layout/view_video_result" />
+    </LinearLayout>
+</ScrollView>

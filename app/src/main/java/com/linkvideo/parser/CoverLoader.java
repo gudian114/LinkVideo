@@ -23,9 +23,6 @@ final class CoverLoader {
     private final LongSupplier clock;
     private final RequestHeaderProvider headerProvider;
 
-    CoverLoader() { this(url -> (HttpURLConnection) url.openConnection(), System::nanoTime,
-            RequestHeaderProvider.NONE); }
-
     CoverLoader(RequestHeaderProvider headerProvider) {
         this(url -> (HttpURLConnection) url.openConnection(), System::nanoTime, headerProvider);
     }

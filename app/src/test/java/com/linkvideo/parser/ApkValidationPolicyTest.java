@@ -24,11 +24,11 @@ public class ApkValidationPolicyTest {
                 UpdateManifestParserTest.validJson(25, 26).replace("152264", "0"));
         assertTrue(ApkValidationPolicy.validate(unknownSize,
                 descriptor("com.linkvideo.parser", 25, "0.25.0", 26, "cert-a"), 24, SIZE,
-                Collections.singleton("cert-a")).valid());
+                Collections.singleton("cert-a"), "包名错误", "签名错误").valid());
     }
 
     @Test public void rejectsWrongPackage() {
-        assertInvalid("安装包包名不匹配", descriptor("other.package", 25, "0.25.0", 26, "cert-a"), SIZE);
+        assertInvalid("包名错误", descriptor("other.package", 25, "0.25.0", 26, "cert-a"), SIZE);
     }
 
     @Test public void rejectsManifestAndApkVersionCodeMismatch() {
@@ -48,13 +48,20 @@ public class ApkValidationPolicyTest {
     }
 
     @Test public void rejectsSigningCertificateMismatch() {
-        assertInvalid("安装包签名不匹配", descriptor("com.linkvideo.parser", 25, "0.25.0", 26, "cert-b"), SIZE);
+        assertInvalid("签名错误", descriptor("com.linkvideo.parser", 25, "0.25.0", 26, "cert-b"), SIZE);
+    }
+
+    @Test public void rejectsEmptyOrAdditionalSignersEvenIfMetadataMatches() {
+        assertInvalid("签名错误", new ApkDescriptor("com.linkvideo.parser", 25, "0.25.0", 26,
+                Collections.emptySet()), SIZE);
+        assertInvalid("签名错误", new ApkDescriptor("com.linkvideo.parser", 25, "0.25.0", 26,
+                new java.util.HashSet<>(java.util.Arrays.asList("cert-a", "cert-b"))), SIZE);
     }
 
     private static ApkValidationPolicy.ValidationResult validate(ApkDescriptor descriptor, long size) {
         UpdateManifest manifest = UpdateManifestParser.parse(UpdateManifestParserTest.validJson(25, 26));
         return ApkValidationPolicy.validate(manifest, descriptor, 24, size,
-                Collections.singleton("cert-a"));
+                Collections.singleton("cert-a"), "包名错误", "签名错误");
     }
 
     private static void assertInvalid(String message, ApkDescriptor descriptor, long size) {

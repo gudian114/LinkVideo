@@ -1,0 +1,13 @@
+<com.linkvideo.parser.SheetPanel xmlns:android="http://schemas.android.com/apk/res/android"
+    style="@style/PanelSurface">
+    <View style="@style/PanelHandle" />
+    <TextView android:id="@+id/sheet_title" style="@style/PanelTitle" android:visibility="gone" />
+    <ScrollView android:id="@+id/sheet_scroll" android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_weight="1" android:scrollbars="none" android:overScrollMode="never">
+        <LinearLayout android:id="@+id/sheet_body" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="vertical" android:showDividers="middle" android:divider="@drawable/pref_divider">
+            <TextView android:id="@+id/sheet_note" style="@style/PanelBody" android:visibility="gone" />
+        </LinearLayout>
+    </ScrollView>
+    <Button android:id="@+id/sheet_close" style="@style/PanelClose" android:text="@android:string/cancel" />
+</com.linkvideo.parser.SheetPanel>

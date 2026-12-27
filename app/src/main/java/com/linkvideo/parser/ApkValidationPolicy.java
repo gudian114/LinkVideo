@@ -21,13 +21,14 @@ final class ApkValidationPolicy {
     private ApkValidationPolicy() { }
 
     static ValidationResult validate(UpdateManifest manifest, ApkDescriptor apk,
-            long currentVersionCode, long actualSize, Set<String> installedSigners) {
+            long currentVersionCode, long actualSize, Set<String> installedSigners,
+            String packageMismatch, String signatureMismatch) {
         if (manifest == null || apk == null) return ValidationResult.invalid("无法读取安装包信息");
         if (manifest.sizeBytes() > 0 && manifest.sizeBytes() != actualSize) {
             return ValidationResult.invalid("安装包大小不匹配");
         }
         if (!manifest.packageName().equals(apk.packageName())) {
-            return ValidationResult.invalid("安装包包名不匹配");
+            return ValidationResult.invalid(packageMismatch);
         }
         if (apk.versionCode() <= currentVersionCode) {
             return ValidationResult.invalid("安装包版本没有提高");
@@ -42,7 +43,7 @@ final class ApkValidationPolicy {
             return ValidationResult.invalid("安装包最低系统版本不匹配");
         }
         if (!SignerIdentity.sameActiveSigners(installedSigners, apk.signerDigests())) {
-            return ValidationResult.invalid("安装包签名不匹配");
+            return ValidationResult.invalid(signatureMismatch);
         }
         return ValidationResult.success();
     }

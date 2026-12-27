@@ -1,0 +1,16 @@
+<resources>
+    <color name="page_background">#000000</color>
+    <color name="surface">#13191C</color>
+    <color name="text_primary">#F5F7F8</color>
+    <color name="text_secondary">#B8BFC2</color>
+    <color name="accent">#9AE2E2</color>
+    <color name="error">#FF9E97</color>
+    <color name="border">#343D40</color>
+    <color name="viewer_background">#000000</color>
+    <color name="on_accent">#062F34</color>
+    <color name="tint">#1B3A3E</color>
+    <color name="field">#20272B</color>
+    <color name="muted">#9BA6AA</color>
+    <bool name="light_bars">false</bool>
+    <color name="button_disabled">#353A3D</color>
+</resources>

@@ -6,10 +6,14 @@ import android.content.ClipboardManager;
 import android.os.Build;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.Toast;
 
 final class CaptionEditor {
     private CaptionEditor() { }
+
+    static void bindMore(Activity activity, View card, Runnable original, Runnable copy) {
+        card.findViewById(R.id.video_more).setOnClickListener(v -> new Sheet(activity, R.string.actions_title)
+                .action(R.string.copy_video_url, copy).action(R.string.open_original, original).open());
+    }
 
     static void bind(Activity activity, String caption) {
         bind(activity, activity.findViewById(android.R.id.content), caption);
@@ -24,7 +28,7 @@ final class CaptionEditor {
             clipboard.setPrimaryClip(ClipData.newPlainText(activity.getString(R.string.caption_hint),
                     editor.getText().toString()));
             if (Build.VERSION.SDK_INT < 33) {
-                Toast.makeText(activity, R.string.caption_copied, Toast.LENGTH_SHORT).show();
+                Notice.show(activity, R.string.caption_copied);
             }
         });
     }

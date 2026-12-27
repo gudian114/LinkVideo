@@ -1,0 +1,8 @@
+<resources>
+    <!-- Edit this single address for every language. -->
+    <string name="author_email" translatable="false">UMGgd118\@foxmail.com</string>
+    <string name="github_url" translatable="false">https://github.com/gudian114/LinkVideo</string>
+    <string name="github" translatable="false">GitHub</string>
+    <string name="brand" translatable="false">LinkVideo</string>
+    <string name="build_version" translatable="false">LinkVideo v%1$s</string>
+</resources>

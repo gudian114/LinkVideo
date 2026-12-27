@@ -8,6 +8,7 @@ import java.net.HttpURLConnection;
 import java.net.URI;
 import java.net.URL;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public final class ImageLoader {
     private static final int MAX_BYTES = 20 * 1024 * 1024;
@@ -31,7 +32,6 @@ public final class ImageLoader {
     private final Connections connections;
     private final RequestHeaderProvider headerProvider;
 
-    public ImageLoader() { this(url -> (HttpURLConnection) url.openConnection(), RequestHeaderProvider.NONE); }
     ImageLoader(RequestHeaderProvider headerProvider) {
         this(url -> (HttpURLConnection) url.openConnection(), headerProvider);
     }
@@ -42,12 +42,16 @@ public final class ImageLoader {
     }
 
     public Payload load(ImageResource resource) throws IOException {
+        return load(resource, null);
+    }
+
+    Payload load(ImageResource resource, Consumer<DownloadProgress> progress) throws IOException {
         if (resource == null) throw new IOException("图片信息不存在");
         IOException last = new IOException("没有可用的图片地址");
         for (String candidate : resource.urls) {
             checkCancelled();
             try {
-                return read(candidate, resource.headers);
+                return read(candidate, resource.headers, progress);
             } catch (IOException error) {
                 if (Thread.currentThread().isInterrupted()) throw error;
                 last = error;
@@ -56,7 +60,8 @@ public final class ImageLoader {
         throw last;
     }
 
-    private Payload read(String candidate, Map<String, String> headers) throws IOException {
+    private Payload read(String candidate, Map<String, String> headers,
+            Consumer<DownloadProgress> progress) throws IOException {
         URL current = checkedUrl(candidate);
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             checkCancelled();
@@ -83,7 +88,7 @@ public final class ImageLoader {
                 }
                 if (status < 200 || status >= 300) throw new IOException("图片读取失败（HTTP " + status + "）");
                 if (connection.getContentLengthLong() > MAX_BYTES) throw new IOException("图片文件超过 20 MB");
-                byte[] bytes = readLimited(connection.getInputStream());
+                byte[] bytes = readLimited(connection.getInputStream(), connection.getContentLengthLong(), progress);
                 String contentType = connection.getContentType();
                 ImageFormat.detect(contentType, current.toString(), bytes);
                 return new Payload(bytes, contentType, current.toString());
@@ -94,15 +99,23 @@ public final class ImageLoader {
         throw new IOException("图片地址跳转次数过多");
     }
 
-    private static byte[] readLimited(InputStream input) throws IOException {
+    private static byte[] readLimited(InputStream input, long total,
+            Consumer<DownloadProgress> progress) throws IOException {
         try (InputStream source = input; ByteArrayOutputStream output = new ByteArrayOutputStream()) {
             byte[] buffer = new byte[32 * 1024];
             int count;
+            long last = System.nanoTime();
+            if (progress != null) progress.accept(new DownloadProgress(DownloadProgress.Stage.TRANSFER, 0, total));
             while ((count = source.read(buffer)) != -1) {
                 checkCancelled();
                 if (output.size() + count > MAX_BYTES) throw new IOException("图片文件超过 20 MB");
                 output.write(buffer, 0, count);
+                if (progress != null && System.nanoTime() - last >= 250_000_000L) {
+                    last = System.nanoTime();
+                    progress.accept(new DownloadProgress(DownloadProgress.Stage.TRANSFER, output.size(), total));
+                }
             }
+            if (progress != null) progress.accept(new DownloadProgress(DownloadProgress.Stage.TRANSFER, output.size(), total));
             return output.toByteArray();
         }
     }

@@ -24,9 +24,28 @@ public final class DownloadPlan {
             if (video == null && "video".equals(stream.kind) && isAvc(stream)) video = stream;
             if (audio == null && "audio".equals(stream.kind) && isAac(stream)) audio = stream;
         }
-        if (video == null) throw new Exception("没有找到可封装为 MP4 的 H.264 画面轨");
-        if (audio == null) throw new Exception("没有找到可封装为 MP4 的 AAC 音频轨");
+        if (video == null) throw new MediaError(MediaError.Code.INCOMPLETE, "没有找到可封装为 MP4 的 H.264 画面轨");
+        if (audio == null) throw new MediaError(MediaError.Code.INCOMPLETE, "没有找到可封装为 MP4 的 AAC 音频轨");
         return new DownloadPlan(video, audio);
+    }
+
+    static String profile(VideoResult result, MediaStream stream) {
+        // Older combined-stream checkpoints never included the codec.
+        String codec = "combined".equals(stream.kind) ? "" : stream.codecs;
+        return WorkIdentity.key(result) + "|" + stream.kind + "|" + codec + "|"
+                + stream.mimeType + "|" + stream.label;
+    }
+
+    // Prefer a matching track if a refreshed response lists the same streams in a different order.
+    static VideoResult refresh(VideoResult old, VideoResult fresh) throws Exception {
+        DownloadPlan previous = create(old);
+        java.util.List<MediaStream> streams = new java.util.ArrayList<>(fresh.streams);
+        streams.sort(java.util.Comparator.comparingInt(s -> {
+            MediaStream prior = "audio".equals(s.kind) ? previous.audio : previous.video;
+            return prior != null && profile(old, prior).equals(profile(fresh, s)) ? 0 : 1;
+        }));
+        return new VideoResult(fresh.platform, fresh.title, fresh.author, fresh.coverUrls, fresh.sourceUrl,
+                fresh.note, fresh.durationSeconds, streams, fresh.workId);
     }
 
     public boolean requiresMux() { return audio != null; }

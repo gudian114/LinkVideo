@@ -17,39 +17,39 @@ public class BatchStateTest {
         entry.acceptVideo(video());
         entry.editedCaption = "保留";
         entry.input = "https://v.douyin.com/two/";
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
         batch.beginSelection(true);
         batch.toggleSelectAll();
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
         assertEquals("保留", entry.caption());
         assertNotNull(entry.result);
         batch.cancelSelection();
         entry.input = "";
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
     }
 
     @Test public void failedReparseBlocksBothQueuesUntilSuccessfulReparse() {
         BatchState batch = new BatchState();
         batch.entry(0).input = "https://v.douyin.com/one/";
         batch.entry(0).acceptVideo(video());
-        batch.next(0);
+        batch.next(0, false);
         batch.entry(1).input = "https://v.douyin.com/two/";
         batch.entry(1).acceptVideo(video());
         batch.entry(0).parseFailed = true;
-        assertEquals(Collections.singletonList(1), batch.downloadTargets());
+        assertEquals(Collections.singletonList(1), batch.downloadTargets(true));
         batch.beginSelection(true);
         batch.toggleSelectAll();
-        assertEquals(Collections.singletonList(1), batch.downloadTargets());
+        assertEquals(Collections.singletonList(1), batch.downloadTargets(true));
         batch.cancelSelection();
         batch.entry(0).acceptVideo(video());
-        assertEquals(Arrays.asList(0, 1), batch.downloadTargets());
+        assertEquals(Arrays.asList(0, 1), batch.downloadTargets(true));
     }
 
     @Test public void legacyResultWithoutInputBindingMustBeReparsed() {
         BatchState batch = new BatchState();
         batch.entry(0).input = "https://v.douyin.com/two/";
         batch.entry(0).result = video();
-        assertTrue(batch.downloadTargets().isEmpty());
+        assertTrue(batch.downloadTargets(true).isEmpty());
     }
 
     @Test public void beginsWithOneEmptyInput() {
@@ -91,22 +91,22 @@ public class BatchStateTest {
 
     @Test public void emptyInputCannotCreateOrMoveToAnotherBox() {
         BatchState state = new BatchState();
-        assertTrue(state.next(0) < 0);
+        assertTrue(state.next(0, false) < 0);
         assertEquals(1, state.size());
         state.entry(0).input = " \n\t ";
-        assertTrue(state.next(0) < 0);
+        assertTrue(state.next(0, false) < 0);
         assertEquals(1, state.size());
         state.entry(0).input = "一条分享文案";
-        assertEquals(1, state.next(0));
+        assertEquals(1, state.next(0, false));
         state.entry(0).input = "";
-        assertTrue(state.next(0) < 0);
+        assertTrue(state.next(0, false) < 0);
         assertEquals(2, state.size());
     }
 
     @Test public void unicodeWhitespaceCannotOpenAnotherBoxOrEnterParseQueue() {
         BatchState state = new BatchState();
         state.entry(0).input = "\u3000\u2003\u00a0";
-        assertTrue(state.next(0) < 0);
+        assertTrue(state.next(0, false) < 0);
         assertEquals(1, state.size());
         assertTrue(state.parseTargets().isEmpty());
     }
@@ -114,9 +114,9 @@ public class BatchStateTest {
     @Test public void duplicateShareLinksAreGroupedWithoutComparingTheirCaptions() {
         BatchState state = new BatchState();
         state.entry(0).input = "第一段文案 https://v.douyin.com/AbCd/";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二段文案 https://v.douyin.com/AbCd/";
-        state.next(1);
+        state.next(1, false);
         state.entry(2).input = "https://v.douyin.com/AbCd/";
         assertEquals(Collections.singletonList(Arrays.asList(0, 1, 2)), state.similarLinks(state.parseTargets()));
     }
@@ -124,11 +124,11 @@ public class BatchStateTest {
     @Test public void duplicateCheckDoesNotTreatShortLinkCaseOrFailedRecognitionAsDuplicates() {
         BatchState state = new BatchState();
         state.entry(0).input = "https://v.douyin.com/AbCd/";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "https://v.douyin.com/abcd/";
-        state.next(1);
+        state.next(1, false);
         state.entry(2).input = "不是链接";
-        state.next(2);
+        state.next(2, false);
         state.entry(3).input = "不是链接";
         assertTrue(state.similarLinks(state.parseTargets()).isEmpty());
         assertEquals(Arrays.asList(0, 1, 2, 3), state.parseTargets());
@@ -137,9 +137,9 @@ public class BatchStateTest {
     @Test public void singleEntryDuplicateCheckIncludesMatchingOtherBoxesOnly() {
         BatchState state = new BatchState();
         state.entry(0).input = "https://v.douyin.com/first/";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "https://v.douyin.com/first/";
-        state.next(1);
+        state.next(1, false);
         state.entry(2).input = "https://v.kuaishou.com/other/";
         assertEquals(Collections.singletonList(Arrays.asList(0, 1)), state.similarLinks(Collections.singletonList(1)));
         assertTrue(state.similarLinks(Collections.singletonList(2)).isEmpty());
@@ -148,9 +148,9 @@ public class BatchStateTest {
     @Test public void movingFromEarlierInputReusesItsExistingNextInput() {
         BatchState state = new BatchState();
         state.entry(0).input = "https://v.douyin.com/original/";
-        assertEquals(1, state.next(0));
+        assertEquals(1, state.next(0, false));
         state.entry(1).input = "第二条链接";
-        assertEquals(1, state.next(0));
+        assertEquals(1, state.next(0, false));
         assertEquals(2, state.size());
         assertEquals("https://v.douyin.com/original/", state.entry(0).input);
         assertEquals("第二条链接", state.entry(1).input);
@@ -160,20 +160,20 @@ public class BatchStateTest {
         BatchState state = new BatchState();
         for (int i = 0; i < 9; i++) {
             state.entry(i).input = "链接 " + i;
-            assertEquals(i + 1, state.next(i));
+            assertEquals(i + 1, state.next(i, false));
         }
         state.entry(9).input = "第十条链接";
-        assertEquals(-1, state.next(9));
+        assertEquals(-1, state.next(9, false));
         assertEquals(10, state.size());
     }
 
     @Test public void previewNavigationSkipsSuccessfulCardsButKeepsFailedInputsEditable() {
         BatchState state = new BatchState();
         state.entry(0).input = "第一条";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二条";
         state.entry(1).acceptVideo(video());
-        state.next(1);
+        state.next(1, false);
         state.entry(2).input = "第三条";
         state.entry(2).acceptVideo(video());
         state.entry(2).parseFailed = true;
@@ -185,7 +185,7 @@ public class BatchStateTest {
     @Test public void previewNavigationCreatesAnInputAfterTheLastSuccessfulCard() {
         BatchState state = new BatchState();
         state.entry(0).input = "第一条";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二条";
         state.entry(1).acceptVideo(video());
         assertEquals(2, state.next(0, true));
@@ -201,7 +201,7 @@ public class BatchStateTest {
         for (int i = 0; i < 10; i++) {
             state.entry(i).input = "链接" + i;
             state.entry(i).acceptVideo(video());
-            if (i < 9) state.next(i);
+            if (i < 9) state.next(i, false);
         }
         assertEquals(-1, state.next(0, true));
         assertEquals(10, state.size());
@@ -210,10 +210,10 @@ public class BatchStateTest {
     @Test public void parseQueueSkipsEmptyAndWhitespaceInputs() {
         BatchState state = new BatchState();
         state.entry(0).input = "创建第二框";
-        state.next(0);
+        state.next(0, false);
         state.entry(0).input = " \n ";
         state.entry(1).input = "https://v.douyin.com/a/";
-        state.next(1);
+        state.next(1, false);
         assertEquals(Arrays.asList(1), state.parseTargets());
     }
 
@@ -223,7 +223,7 @@ public class BatchStateTest {
         state.entry(0).input = "分享链接";
         state.entry(0).result = video;
         state.entry(0).downloadPath = "Download/one.mp4";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二条";
         state.clearInputs();
         assertEquals(1, state.size());
@@ -236,9 +236,9 @@ public class BatchStateTest {
     @Test public void removingAnEmptyMiddleBoxPreservesFollowingLinkAndResult() {
         BatchState state = new BatchState();
         state.entry(0).input = "第一个";
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二个";
-        state.next(1);
+        state.next(1, false);
         BatchState.Entry last = state.entry(2);
         last.input = "第三个";
         last.result = video();
@@ -255,7 +255,7 @@ public class BatchStateTest {
         BatchState state = new BatchState();
         assertFalse(state.removeEmpty(0));
         state.entry(0).input = "文字";
-        state.next(0);
+        state.next(0, false);
         assertFalse(state.removeEmpty(0));
         state.entry(0).input = " ";
         assertFalse(state.removeEmpty(0));
@@ -267,14 +267,14 @@ public class BatchStateTest {
         BatchState state = new BatchState();
         for (int i = 0; i < 9; i++) {
             state.entry(i).input = "链接" + i;
-            state.next(i);
+            state.next(i, false);
         }
         state.entry(0).input = "";
         assertTrue(state.removeEmpty(0));
         assertEquals("链接1", state.entry(0).input);
         assertTrue(state.removeEmpty(8));
         state.entry(7).input = "最后一条";
-        assertEquals(8, state.next(7));
+        assertEquals(8, state.next(7, false));
         assertEquals(9, state.size());
     }
 
@@ -282,10 +282,10 @@ public class BatchStateTest {
         BatchState state = new BatchState();
         state.entry(0).input = "第一条图文链接";
         state.entry(0).result = images();
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "第二条视频链接";
         state.entry(1).result = video();
-        state.next(1);
+        state.next(1, false);
         assertEquals(Arrays.asList(1), state.videoTargets());
     }
 
@@ -293,7 +293,7 @@ public class BatchStateTest {
         BatchState state = new BatchState();
         state.entry(0).input = "https://v.douyin.com/one/";
         state.entry(0).result = video();
-        state.next(0);
+        state.next(0, false);
         state.entry(1).input = "https://v.kuaishou.com/two";
         state.entry(1).result = images();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();

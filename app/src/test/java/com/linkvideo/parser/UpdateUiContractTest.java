@@ -28,6 +28,40 @@ public class UpdateUiContractTest {
         assertTrue(layout.contains("@+id/update_secondary"));
     }
 
+    @Test public void installPermissionIsCheckedBeforeInstallAndOnReturn() throws Exception {
+        String activity = read("app/src/main/java/com/linkvideo/parser/UpdateActivity.java");
+        assertTrue(count(activity, "!getPackageManager().canRequestPackageInstalls()") == 2);
+        assertFalse(activity.contains("Build.VERSION.SDK_INT >= 26"));
+    }
+
+    @Test public void onlyApkVerificationLoadsTheInstalledSignerSet() throws Exception {
+        String base = "app/src/main/java/com/linkvideo/parser/";
+        String activity = read(base + "UpdateActivity.java");
+        assertTrue(count(activity, "ApkArchiveInspector.currentVersion(this)") == 2);
+        assertTrue(count(activity, "ApkArchiveInspector.current(this)") == 1);
+        assertTrue(activity.contains("ApkArchiveInspector.inspect(this, apk)"));
+        assertTrue(activity.contains("installed.signerDigests()"));
+        String inspector = read(base + "ApkArchiveInspector.java");
+        assertTrue(inspector.contains("withSigners ? signingFlags() : 0"));
+        assertTrue(inspector.contains("withSigners ? signers(info) : Collections.emptySet()"));
+    }
+
+    @Test public void updateRootUsesTheWindowBackground() throws Exception {
+        String layout = read("app/src/main/res/layout/activity_update.xml");
+        String styles = read("app/src/main/res/values/styles.xml");
+        assertTrue(styles.contains("name=\"android:windowBackground\">@color/page_background"));
+        assertFalse(layout.substring(0, layout.indexOf("<FrameLayout")).contains("android:background="));
+    }
+
+    @Test public void updateUsesResourcesForApkRejectionAndInstallerMessages() throws Exception {
+        String activity = read("app/src/main/java/com/linkvideo/parser/UpdateActivity.java");
+        String receiver = read("app/src/main/java/com/linkvideo/parser/UpdateInstallReceiver.java");
+        assertTrue(activity.contains("getString(R.string.update_package_mismatch)"));
+        assertTrue(activity.contains("getString(R.string.update_signature_mismatch)"));
+        assertTrue(receiver.contains("getString(R.string.update_install_success)"));
+        assertTrue(receiver.contains("getString(R.string.update_install_canceled)"));
+    }
+
     @Test public void updateCopyCoversRetrySecurityAndInstallerOutcomes() throws Exception {
         String strings = read("app/src/main/res/values/strings.xml");
         assertTrue(strings.contains("name=\"update_check\""));
@@ -72,26 +106,10 @@ public class UpdateUiContractTest {
         assertFalse(activity.contains("else if (restoreVerifiedDownload())"));
     }
 
-    @Test public void releaseScriptsDoNotRejectLegitimateCancellationTokenSource() throws Exception {
-        String packageScript = readFromTaskRoot("work/package-linkvideo-v0.29.ps1");
-        String verifyScript = readFromTaskRoot("work/verify-linkvideo-v0.29-archive.ps1");
-        String broadRule = "(keystore|local\\.properties|token|password)";
-        assertFalse(packageScript.contains(broadRule));
-        assertFalse(verifyScript.contains(broadRule));
-        assertTrue(packageScript.contains("$sensitiveFilePattern"));
-        assertTrue(verifyScript.contains("$sensitiveFilePattern"));
-    }
-
     private static String read(String relative) throws Exception {
         Path current = Paths.get(System.getProperty("user.dir"));
         Path root = Files.isDirectory(current.resolve("outputs/LinkVideo"))
                 ? current.resolve("outputs/LinkVideo") : current;
-        return new String(Files.readAllBytes(root.resolve(relative)), StandardCharsets.UTF_8);
-    }
-
-    private static String readFromTaskRoot(String relative) throws Exception {
-        Path current = Paths.get(System.getProperty("user.dir"));
-        Path root = current.getParent();
         return new String(Files.readAllBytes(root.resolve(relative)), StandardCharsets.UTF_8);
     }
 

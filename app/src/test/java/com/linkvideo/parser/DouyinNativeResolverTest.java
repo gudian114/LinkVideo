@@ -87,7 +87,7 @@ public class DouyinNativeResolverTest {
 
         private static DouyinNativeResolver.Attempt attempt(DouyinRouteOutcome outcome) {
             return outcome == DouyinRouteOutcome.SUCCESS
-                    ? DouyinNativeResolver.Attempt.success(new JSONObject().put("aweme_id", "target"))
+                    ? DouyinNativeResolver.Attempt.success(new JSONObject(java.util.Collections.singletonMap("aweme_id", "target")))
                     : DouyinNativeResolver.Attempt.of(outcome);
         }
     }

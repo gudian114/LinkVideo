@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Edit only the text. Keep the resource names and numbered placeholders. -->
+    <string name="image_download_running">Downloading…</string>
+    <string name="queue_active">Active</string>
+    <string name="queue_done">Saved</string>
+    <string name="queue_failed">Failed</string>
+    <string name="queue_select">Select</string>
+    <string name="queue_restart_hint">Files are checked before resuming</string>
+    <string name="resume_files">Resume partial downloads</string>
+    <string name="redownload">Download again</string>
+    <string name="resume">Resume</string>
+    <string name="pause">Pause</string>
+    <string name="queue_waiting">Queued</string>
+    <string name="queue_paused">Paused</string>
+    <string name="queue_network">Offline</string>
+    <string name="queue_verify">Verify</string>
+    <string name="queue_restart">Restart needed</string>
+    <string name="queue_canceled">Canceled</string>
+    <string name="queue_busy">Processing…</string>
+    <string name="queue_pausing">Pausing…</string>
+    <string name="queue_wait_network">Waiting for network or manual resume</string>
+    <string name="queue_saved_bytes">Saved %1$s</string>
+    <string name="queue_remaining">%1$s left</string>
+    <string name="queue_rate">%1$s/s</string>
+    <string name="queue_eta">About %1$d min %2$d s left</string>
+    <string name="queue_connect">Connecting…</string>
+    <string name="queue_refreshing">Refreshing link…</string>
+    <string name="queue_retrying">Connection lost. Retrying…</string>
+    <string name="queue_merging">Merging media…</string>
+    <string name="queue_selected">Selected %1$d</string>
+    <string name="queue_limit">Limit %1$d · %2$s</string>
+    <string name="resume_disabled">Resume disabled</string>
+    <string name="queue_hint_text">Hold to select. Removing records keeps files.</string>
+    <string name="pause_all">Pause all</string>
+    <string name="resume_all">Resume all</string>
+    <string name="restart_title">Restart download?</string>
+    <string name="refresh_resume">Refresh link and resume</string>
+    <string name="restart_download">Restart download</string>
+    <string name="clean_temp">Clear partial data</string>
+    <string name="verify_now">Verify</string>
+    <string name="restart_now">Restart</string>
+    <string name="error_verify">Open the original post to verify</string>
+    <string name="error_changed">Post or album changed. Parse again.</string>
+    <string name="error_network">Network error. Try again later.</string>
+    <string name="error_private">Post unavailable or sign-in required</string>
+    <string name="error_storage">Check storage and permissions</string>
+    <string name="error_badlink">Check that the link and platform are supported</string>
+    <string name="error_image_size">The image exceeds 20 MB</string>
+    <string name="error_incomplete">Incomplete or changed file. Download again.</string>
+    <string name="file_check">Checking file integrity…</string>
+    <string name="resuming">Resuming…</string>
+
+    <string name="resume_unsupported">The server did not accept the range request. Your progress is saved. Try refreshing the link.</string>
+    <string name="resume_changed">The track or file content has changed. The saved part was kept.</string>
+    <string name="resume_invalid_range">The server returned a different range or size. Your progress is saved.</string>
+    <string name="resume_no_metadata">There is not enough information to check this file. The saved part was kept.</string>
+    <string name="resume_batch_count">Downloads queued: %1$d</string>
+    <string name="resume_batch_blocked">. Need verification or restart confirmation: %1$d</string>
+    <string name="resume_batch_busy">. Still processing: %1$d. Try again shortly</string>
+    <string name="resume_batch_none">No paused items. Current downloads are running or queued.</string>
+    <string name="resume_track">This work or track does not match the saved download. Your progress is saved.</string>
+    <string name="resume_validator">The server returned a different file identifier. Your progress is saved.</string>
+    <string name="resume_overlap">The data at the resume point does not match. Your progress is saved.</string>
+</resources>

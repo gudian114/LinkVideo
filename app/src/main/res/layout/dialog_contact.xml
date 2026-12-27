@@ -1,0 +1,19 @@
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/glass_border" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="22dp">
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/contact_author" android:textColor="@color/text_primary"
+            android:textStyle="bold" android:textSize="21sp" android:gravity="center_vertical"
+            android:drawableStart="@drawable/ic_lv_mail" android:drawablePadding="10dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/contact_body" android:textColor="@color/text_secondary"
+            android:textSize="16sp" android:lineSpacingExtra="5dp" android:layout_marginTop="12dp" />
+        <TextView android:id="@+id/email_address" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/author_email"
+            android:textIsSelectable="true" android:textColor="@color/accent" android:layout_marginTop="6dp"
+            android:textSize="17sp" android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="end|center_vertical" android:layout_marginTop="22dp">
+            <Button android:id="@+id/contact_close" style="@style/ActionText" android:minWidth="64dp"
+                android:text="@string/announcement_close" android:textSize="16sp" />
+            <Button android:id="@+id/contact_copy" style="@style/Primary" android:layout_width="wrap_content"
+                android:minWidth="118dp" android:layout_marginStart="12dp" android:accessibilityLiveRegion="polite"
+                android:text="@string/copy_email" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

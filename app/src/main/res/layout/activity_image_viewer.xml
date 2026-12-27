@@ -14,7 +14,7 @@
         android:layout_height="48dp"
         android:layout_gravity="center"
         android:indeterminate="true"
-        android:indeterminateTint="@android:color/white" />
+        android:indeterminateTint="@color/accent" android:background="@drawable/thumb_background" android:padding="9dp" />
 
     <TextView
         android:id="@+id/viewer_status"
@@ -22,9 +22,13 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:gravity="center"
-        android:padding="24dp"
+        android:background="@drawable/image_badge" android:padding="18dp"
         android:text="@string/image_load_failed"
         android:textColor="@android:color/white"
         android:textSize="15sp"
         android:visibility="gone" />
+    <ImageButton android:id="@+id/viewer_back" android:layout_width="48dp" android:layout_height="48dp"
+        android:layout_gravity="top|start" android:layout_margin="16dp"
+        android:contentDescription="@string/back_description" android:src="@drawable/ic_back"
+        android:tint="@android:color/white" android:background="@drawable/image_badge" />
 </merge>

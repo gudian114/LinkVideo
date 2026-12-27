@@ -1,33 +1,9 @@
-<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:background="@drawable/card_background"
-    android:orientation="vertical"
-    android:padding="12dp">
-
-    <EditText
-        android:id="@+id/caption_input"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/input_background"
-        android:gravity="top|start"
-        android:hint="@string/caption_hint"
-        android:importantForAutofill="no"
-        android:inputType="textMultiLine"
-        android:minLines="3"
-        android:padding="12dp"
-        android:textColor="@color/text_primary"
-        android:textColorHint="@color/text_secondary"
-        android:textSize="16sp" />
-
-    <Button
-        android:id="@+id/caption_copy_button"
-        style="@style/GridButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:backgroundTint="@color/accent"
-        android:text="@string/copy_caption"
-        android:textColor="@color/surface" />
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical">
+    <EditText android:id="@+id/caption_input" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:background="@null" android:paddingVertical="10dp"
+        android:hint="@string/caption_hint" android:inputType="textMultiLine" android:importantForAutofill="no"
+        android:minHeight="48dp" android:maxLines="4" android:textStyle="bold"
+        android:textColor="@color/text_primary" android:textColorHint="@color/text_secondary" android:textSize="17sp" />
+    <ImageButton android:id="@+id/caption_copy_button" android:layout_width="48dp" android:layout_height="48dp"
+        android:background="?android:attr/selectableItemBackgroundBorderless" android:contentDescription="@string/copy_caption"
+        android:src="@drawable/ic_lv_copy" />
 </LinearLayout>

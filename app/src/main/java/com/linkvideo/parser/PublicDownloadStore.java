@@ -33,14 +33,19 @@ final class PublicDownloadStore {
 
     private PublicDownloadStore() { }
 
-    static CreatedFile create(Context context, String folder, String extension,
+    static synchronized CreatedFile create(Context context, String folder, String extension,
             String mimeType, boolean image) throws Exception {
+        return create(context, folder, extension, mimeType, image, null);
+    }
+
+    static synchronized CreatedFile create(Context context, String folder, String extension,
+            String mimeType, boolean image, String base) throws Exception {
         ContentResolver resolver = context.getContentResolver();
         // MediaStore assigns " (n)" for existing public files, including files from older installs.
         // Directly listing Downloads entries not owned by this install is blocked by scoped storage.
         Collection<String> existing = Build.VERSION.SDK_INT < 29
                 ? existingNames(folder) : new ArrayList<>();
-        String name = DownloadFileNaming.nextAvailableName(extension, existing);
+        String name = DownloadFileNaming.nextAvailableName(base, extension, existing);
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
@@ -52,19 +57,26 @@ final class PublicDownloadStore {
             uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
         } else {
             File directory = publicDirectory(folder);
-            if (!directory.exists() && !directory.mkdirs()) throw new Exception("无法创建下载目录");
-            values.put(MediaStore.MediaColumns.DATA, new File(directory, name).getAbsolutePath());
-            uri = resolver.insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                    : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+            if (!directory.exists() && !directory.mkdirs()) throw new MediaError(MediaError.Code.STORAGE, "无法创建下载目录");
+            File reserved = new File(directory, name);
+            if (!reserved.createNewFile()) throw new MediaError(MediaError.Code.STORAGE, "下载文件名已占用，请重试");
+            values.put(MediaStore.MediaColumns.DATA, reserved.getAbsolutePath());
+            uri = null;
+            try {
+                uri = resolver.insert(image ? MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                        : MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values);
+            } finally {
+                if (uri == null) reserved.delete();
+            }
         }
         return uri == null ? null : new CreatedFile(uri, name, folder);
     }
 
-    static void finish(ContentResolver resolver, Uri output) {
+    static void finish(ContentResolver resolver, Uri output) throws MediaError {
         if (Build.VERSION.SDK_INT < 29) return;
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.IS_PENDING, 0);
-        resolver.update(output, values, null, null);
+        if (resolver.update(output, values, null, null) != 1) throw new MediaError(MediaError.Code.STORAGE, "无法保存下载文件");
     }
 
     static String queryDisplayName(ContentResolver resolver, Uri uri, String fallback) {

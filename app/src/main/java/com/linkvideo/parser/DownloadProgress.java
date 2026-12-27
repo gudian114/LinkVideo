@@ -3,12 +3,13 @@ package com.linkvideo.parser;
 import java.util.Locale;
 
 public final class DownloadProgress {
-    public final String message;
+    public enum Stage { TRANSFER, RESUME, AUDIO, RESUME_AUDIO, CHECK, MERGE, REFRESH, RETRY }
+    public final Stage stage;
     public final long downloadedBytes;
     public final long totalBytes;
 
-    public DownloadProgress(String message, long downloadedBytes, long totalBytes) {
-        this.message = message == null ? "" : message;
+    public DownloadProgress(Stage stage, long downloadedBytes, long totalBytes) {
+        this.stage = stage;
         this.downloadedBytes = Math.max(0, downloadedBytes);
         this.totalBytes = Math.max(0, totalBytes);
     }
@@ -20,7 +21,7 @@ public final class DownloadProgress {
 
     public String detail() {
         if (totalBytes <= 0) {
-            return downloadedBytes <= 0 ? "正在连接媒体服务器…" : "已下载 " + formatBytes(downloadedBytes);
+            return formatBytes(downloadedBytes);
         }
         return formatBytes(downloadedBytes) + " / " + formatBytes(totalBytes) + " · " + percent() + "%";
     }

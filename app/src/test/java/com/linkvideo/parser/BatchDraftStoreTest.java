@@ -28,7 +28,7 @@ public class BatchDraftStoreTest {
         batch.entry(0).editedCaption = "我改过的文案";
         batch.entry(0).downloadPath = "Download/视频.mp4";
         batch.entry(0).coverDownloadPath = "Download/封面.jpg";
-        batch.next(0);
+        batch.next(0, false);
         batch.entry(1).input = "尚未解析的链接";
         BatchDraftStore.save(file, batch);
         BatchState restored = BatchDraftStore.load(file);
@@ -39,10 +39,10 @@ public class BatchDraftStoreTest {
         assertEquals("Download/视频.mp4", restored.entry(0).downloadPath);
         assertEquals("Download/封面.jpg", restored.entry(0).coverDownloadPath);
         assertEquals("尚未解析的链接", restored.entry(1).input);
-        assertEquals(Collections.singletonList(0), restored.downloadTargets());
+        assertEquals(Collections.singletonList(0), restored.downloadTargets(true));
         restored.entry(0).input = "https://v.douyin.com/b/";
         BatchDraftStore.save(file, restored);
-        assertTrue(BatchDraftStore.load(file).downloadTargets().isEmpty());
+        assertTrue(BatchDraftStore.load(file).downloadTargets(true).isEmpty());
     }
 
     @Test public void clearOnReturnDoesNotResurrectPreviousResults() throws Exception {
@@ -61,7 +61,7 @@ public class BatchDraftStoreTest {
         File file = new File(folder.getRoot(), "draft");
         BatchState batch = new BatchState();
         batch.entry(0).input = "第一条";
-        batch.next(0);
+        batch.next(0, false);
         batch.entry(1).input = "第二条";
         BatchDraftStore.save(file, batch);
         batch.clearInputs();

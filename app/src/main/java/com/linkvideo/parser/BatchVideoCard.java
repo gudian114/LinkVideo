@@ -7,7 +7,6 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -27,9 +26,7 @@ import android.widget.ImageView;
 import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
-import android.widget.Toast;
 import android.widget.VideoView;
-import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
@@ -60,12 +57,22 @@ final class BatchVideoCard {
         @Override public void run() {
             if (!prepared || disposed) return;
             position = video.getCurrentPosition();
-            duration = Math.max(0, video.getDuration());
+            int actual = video.getDuration();
+            if (actual > 0 && actual != duration) setDuration(actual);
             if (!seeking) seek.setProgress(position);
             time.setText(PreviewTime.format(position, duration));
             if (video.isPlaying()) handler.postDelayed(this, 500);
         }
     };
+
+    private void setDuration(int mediaMs) {
+        duration = PreviewTime.durationMs(result.durationSeconds, mediaMs);
+        seek.setMax(Math.max(1, duration));
+        String total = duration > 0 ? PreviewTime.formatPart(duration / 1000) : activity.getString(R.string.unknown);
+        TextView badge = root.findViewById(R.id.duration);
+        badge.setContentDescription(activity.getString(R.string.duration_value, total));
+        badge.setText(total);
+    }
 
     @SuppressLint("ClickableViewAccessibility") // Playback also has labeled buttons; gestures are optional shortcuts.
     BatchVideoCard(Activity activity, View root, BatchState.Entry entry, ExecutorService covers,
@@ -75,6 +82,7 @@ final class BatchVideoCard {
         root.setVisibility(View.VISIBLE);
         root.setPadding(0, 0, 0, 0);
         frame = root.findViewById(R.id.preview_frame);
+        frame.setClipToOutline(true);
         cover = root.findViewById(R.id.cover);
         video = root.findViewById(R.id.preview_video);
         center = root.findViewById(R.id.preview_center_control);
@@ -99,20 +107,15 @@ final class BatchVideoCard {
             }
             @Override public void afterTextChanged(Editable text) { }
         });
-        ((TextView) root.findViewById(R.id.platform)).setText(result.platform);
+        ((TextView) root.findViewById(R.id.platform)).setText(DownloadText.platform(activity, result.platform));
         ((TextView) root.findViewById(R.id.author)).setText(activity.getString(R.string.author_value, result.author));
-        duration = Double.isFinite(result.durationSeconds) && result.durationSeconds > 0
-                ? (int) Math.min(Integer.MAX_VALUE, Math.round(result.durationSeconds * 1000)) : 0;
-        ((TextView) root.findViewById(R.id.duration)).setText(activity.getString(R.string.duration_value,
-                duration > 0 ? PreviewTime.format(duration, duration).split(" / ")[0] : activity.getString(R.string.unknown)));
-        seek.setMax(Math.max(1, duration));
+        setDuration(0);
         time.setText(PreviewTime.format(0, duration));
         try { DownloadPlan.create(result); downloadable = true; }
         catch (Exception ignored) { download.setText(R.string.download_unavailable); }
         download.setOnClickListener(ignored -> onDownload.run());
         downloadCover.setOnClickListener(ignored -> onDownloadCover.run());
-        root.findViewById(R.id.original_button).setOnClickListener(ignored -> openVideo());
-        root.findViewById(R.id.copy_video_button).setOnClickListener(ignored -> copyVideo());
+        CaptionEditor.bindMore(activity, root, this::openVideo, this::copyVideo);
         center.setOnClickListener(ignored -> toggle());
         bottom.setOnClickListener(ignored -> toggle());
         GestureDetector gestures = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
@@ -143,9 +146,8 @@ final class BatchVideoCard {
         video.setOnPreparedListener(player -> {
             if (disposed || state.mode() != PreviewState.Mode.PREPARING || !interactive) { video.stopPlayback(); return; }
             prepared = true;
-            duration = Math.max(0, player.getDuration());
+            setDuration(player.getDuration());
             updateAspect(player.getVideoWidth(), player.getVideoHeight());
-            seek.setMax(Math.max(1, duration));
             video.seekTo(position);
             cover.setVisibility(View.GONE);
             video.start(); state.prepared(); render();
@@ -211,8 +213,7 @@ final class BatchVideoCard {
         center.setEnabled(enabled); bottom.setEnabled(enabled); seek.setEnabled(enabled);
         caption.setEnabled(enabled);
         root.findViewById(R.id.caption_copy_button).setEnabled(enabled);
-        root.findViewById(R.id.original_button).setEnabled(enabled);
-        root.findViewById(R.id.copy_video_button).setEnabled(enabled);
+        root.findViewById(R.id.video_more).setEnabled(enabled);
         download.setEnabled(enabled && downloadable);
         downloadCover.setEnabled(enabled && !result.coverUrls.isEmpty());
         coverStatus.setEnabled(enabled && coverRetry);
@@ -220,13 +221,15 @@ final class BatchVideoCard {
 
     private void render() {
         center.animate().cancel(); bottomControls.animate().cancel();
-        center.setAlpha(1); bottomControls.setAlpha(1);
+        center.setAlpha(1f); bottomControls.setAlpha(1f);
         int icon = state.showsPauseIcon() ? R.drawable.ic_preview_pause : R.drawable.ic_preview_play;
         String label = activity.getString(state.showsPauseIcon() ? R.string.preview_pause : R.string.preview_play);
         center.setImageResource(icon); bottom.setImageResource(icon);
         center.setContentDescription(label); bottom.setContentDescription(label);
         center.setVisibility(state.controlsVisible() ? View.VISIBLE : View.GONE);
-        bottomControls.setVisibility(state.controlsVisible() ? View.VISIBLE : View.GONE);
+        boolean coverMode = state.mode() == PreviewState.Mode.COVER;
+        bottomControls.setVisibility(!coverMode && state.controlsVisible() ? View.VISIBLE : View.GONE);
+        root.findViewById(R.id.duration).setVisibility(coverMode ? View.VISIBLE : View.GONE);
         loading.setVisibility(state.mode() == PreviewState.Mode.PREPARING ? View.VISIBLE : View.GONE);
     }
 
@@ -260,9 +263,10 @@ final class BatchVideoCard {
         coverTask = covers.submit(() -> {
             try {
                 Bitmap bitmap = new CoverLoader(DouyinRuntimeHeaders::forRequest)
-                        .load(result, BatchVideoCard::decodeCover);
+                        .load(result, bytes -> CoverBitmap.decode(bytes, 960));
                 handler.post(() -> {
                     if (disposed || request != coverGeneration) { bitmap.recycle(); return; }
+                    Thumbnails.remember(result, bitmap);
                     cover.setImageBitmap(bitmap);
                     if (!prepared) { updateAspect(bitmap.getWidth(), bitmap.getHeight()); cover.setVisibility(View.VISIBLE); }
                     coverStatus.setVisibility(View.GONE);
@@ -274,18 +278,6 @@ final class BatchVideoCard {
                 });
             }
         });
-    }
-
-    private static Bitmap decodeCover(byte[] bytes) throws IOException {
-        BitmapFactory.Options options = new BitmapFactory.Options(); options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        if (options.outWidth <= 0 || options.outHeight <= 0) throw new IOException("封面格式不支持");
-        options.inSampleSize = 1;
-        while (options.outWidth / options.inSampleSize > 960 || options.outHeight / options.inSampleSize > 960) options.inSampleSize *= 2;
-        options.inJustDecodeBounds = false;
-        Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        if (bitmap == null) throw new IOException("封面格式不支持");
-        return bitmap;
     }
 
     private void openVideo() {
@@ -320,5 +312,5 @@ final class BatchVideoCard {
         cover.setImageDrawable(null);
     }
 
-    private void toast(int text) { Toast.makeText(activity, text, Toast.LENGTH_SHORT).show(); }
+    private void toast(int text) { Notice.show(activity, text); }
 }

@@ -2,7 +2,6 @@ package com.linkvideo.parser;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.Dialog;
 import android.content.pm.PackageInfo;
 import android.graphics.Bitmap;
 import android.net.http.SslError;
@@ -11,8 +10,6 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
@@ -46,11 +43,17 @@ final class AndroidHttpClient implements HttpClient {
     private static final DouyinRouteState DOUYIN_ROUTES = new DouyinRouteState(
             SystemClock::elapsedRealtime, 15 * 60_000L);
     private final Activity activity;
+    private final boolean userVerification;
     private final HttpFetcher nativeClient = new HttpFetcher();
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile String browserTrace = "";
 
-    AndroidHttpClient(Activity activity) { this.activity = activity; }
+    AndroidHttpClient(Activity activity) { this(activity, false); }
+
+    AndroidHttpClient(Activity activity, boolean userVerification) {
+        this.activity = activity;
+        this.userVerification = userVerification;
+    }
 
     @Override public HttpFetcher.Response get(String url, Map<String, String> headers) throws Exception {
         return nativeClient.get(url, headers);
@@ -114,7 +117,7 @@ final class AndroidHttpClient implements HttpClient {
         final long started = SystemClock.elapsedRealtime();
         volatile boolean cancelled;
         WebView web;
-        Dialog dialog;
+        Sheet dialog;
         TextView statusText;
         boolean finished;
         boolean displayPage;
@@ -130,7 +133,7 @@ final class AndroidHttpClient implements HttpClient {
         Session(DouyinBrowserPage page, String userAgent, long maxDurationMillis) {
             this.page = page; this.userAgent = userAgent;
             this.maxDurationMillis = Math.max(1L, Math.min(60_000L, maxDurationMillis));
-            visibility = new DouyinPageVisibility(SettingsActivity.shouldShowDouyinPage(activity), started);
+            visibility = new DouyinPageVisibility(userVerification || SettingsPage.shouldShowDouyinPage(activity), started);
         }
 
         @SuppressLint("SetJavaScriptEnabled")
@@ -259,27 +262,21 @@ final class AndroidHttpClient implements HttpClient {
             web.setOnTouchListener(null);
             LinearLayout panel = new LinearLayout(activity);
             panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setBackgroundColor(activity.getColor(R.color.surface));
-            int pad = Math.round(16 * activity.getResources().getDisplayMetrics().density);
-            TextView title = new TextView(activity);
-            title.setText(R.string.douyin_browser_title); title.setTextSize(20); title.setTextColor(activity.getColor(R.color.text_primary));
-            title.setPadding(pad, pad, pad, pad / 2); panel.addView(title);
-            statusText = new TextView(activity);
-            statusText.setTextColor(activity.getColor(R.color.text_secondary));
-            statusText.setPadding(pad, 0, pad, pad / 2); panel.addView(statusText);
+            statusText = new TextView(activity, null, 0, R.style.PanelBody);
+            panel.addView(statusText);
             ProgressBar loading = new ProgressBar(activity, null, android.R.attr.progressBarStyleHorizontal);
-            loading.setIndeterminate(true); panel.addView(loading);
-            panel.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-            Button cancel = new Button(activity); cancel.setText(R.string.douyin_browser_cancel); panel.addView(cancel);
-            dialog = new Dialog(activity); dialog.requestWindowFeature(Window.FEATURE_NO_TITLE); dialog.setContentView(panel);
+            loading.setIndeterminate(true);
+            panel.addView(loading);
+            // An unloaded WebView has no intrinsic height in the wrap-content sheet.
+            panel.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    activity.getResources().getDisplayMetrics().heightPixels, 1));
+            dialog = new Sheet(activity, R.string.douyin_browser_title).closeLabel(R.string.douyin_browser_cancel);
+            dialog.scrolling(panel);
             dialog.setCanceledOnTouchOutside(false);
             dialog.setOnCancelListener(ignored -> finish(null, new CancellationException("已取消本条解析")));
-            cancel.setOnClickListener(ignored -> finish(null, new CancellationException("已取消本条解析")));
             dialog.show();
             displayPage = true;
             visibility.shown(SystemClock.elapsedRealtime());
-            dialog.getWindow().setLayout(ViewGroup.LayoutParams.MATCH_PARENT,
-                    (int) (activity.getResources().getDisplayMetrics().heightPixels * .85f));
             trace();
         }
 

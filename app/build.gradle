@@ -7,8 +7,20 @@ android {
         applicationId 'com.linkvideo.parser'
         minSdk 26
         targetSdk 35
-        versionCode 30
-        versionName '0.30.0'
+        versionCode 40
+        versionName '1.0.0'
+    }
+    buildFeatures { buildConfig true }
+    testOptions.unitTests.all { workingDir rootProject.projectDir }
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    bundle {
+        language { enableSplit = false }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
@@ -16,7 +28,23 @@ android {
     }
 }
 
+// Keep an explicit zh-Hans locale without maintaining a second copy of the default text.
+def simplifiedRes = layout.buildDirectory.dir('generated/simplifiedRes')
+def generateSimplified = tasks.register('generateSimplified', Sync) {
+    from('src/main/res/values') {
+        include 'strings.xml', 'download_messages.xml'
+        into 'values-b+zh+Hans'
+    }
+    into simplifiedRes
+}
+android.sourceSets.main.res.srcDir(simplifiedRes)
+tasks.named('preBuild').configure { dependsOn generateSimplified }
+
 dependencies {
+    implementation('androidx.core:core:1.15.0') {
+        // This app has no baseline profiles or AndroidX startup tasks.
+        exclude group: 'androidx.profileinstaller', module: 'profileinstaller'
+    }
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20240303'
 }
