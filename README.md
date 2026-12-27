@@ -12,6 +12,27 @@ LinkVideo 是一款免费开源的 Android 应用。粘贴抖音、快手或哔�
 
 下载后打开 `LinkVideo-v1.0.0-ui-fix.apk`，按系统提示安装。如果已安装早期的 v1.0.0，本次修订沿用相同的版本代码，可以先尝试覆盖安装。若系统拒绝同版本安装，建议保留原应用，避免卸载后丢失批量草稿、下载记录和网页验证状态。
 
+## 界面截图
+
+以下截图来自 v1.0.0 界面修订版的 Android 测试环境，使用示例数据。点击图片可查看原图。
+
+<p align="center">
+  <a href="docs/screenshots/v1.0.0/video.png"><img src="docs/screenshots/v1.0.0/video.png" width="31%" alt="首页解析成功后的视频预览、文案和下载按钮"></a>
+  <a href="docs/screenshots/v1.0.0/gallery.png"><img src="docs/screenshots/v1.0.0/gallery.png" width="31%" alt="图文解析页多选图片并下载"></a>
+  <a href="docs/screenshots/v1.0.0/batch.png"><img src="docs/screenshots/v1.0.0/batch.png" width="31%" alt="批量解析页中的视频结果和待解析链接"></a>
+</p>
+
+<details>
+<summary>查看更多截图 · 下载管理、分 P 选集与浅色主题</summary>
+
+<p align="center">
+  <a href="docs/screenshots/v1.0.0/download.png"><img src="docs/screenshots/v1.0.0/download.png" width="31%" alt="下载任务菜单中的继续下载、刷新地址和清理选项"></a>
+  <a href="docs/screenshots/v1.0.0/parts.png"><img src="docs/screenshots/v1.0.0/parts.png" width="31%" alt="哔哩哔哩多分 P 视频的选集面板"></a>
+  <a href="docs/screenshots/v1.0.0/theme.png"><img src="docs/screenshots/v1.0.0/theme.png" width="33.5%" alt="浅色界面中的主题选择面板"></a>
+</p>
+
+</details>
+
 ## v1.0.0 使用指南
 
 新版底栏可以直接切换「首页」「下载」「批量」「设置」。首页将手动输入和剪贴板解析分开，下载与批量页面支持多选操作，设置中新增了浅色和深色主题。
